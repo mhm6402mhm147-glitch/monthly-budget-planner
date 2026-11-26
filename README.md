@@ -46,7 +46,7 @@ Arabic and Urdu switch the layout to right-to-left (RTL). Names you type yoursel
 
 ## Design
 
-Teal (`#0F4C5C`) and gold (`#E9C46A`) design, clean spacing, modern premium sans-serif font (Inter with a system-ui fallback, so it still looks right offline), responsive and mobile-friendly.
+Teal (`#0F4C5C`) and gold (`#E9C46A`) design, clean spacing, modern premium sans-serif font (embedded Noto Sans, so it still looks right offline), responsive and mobile-friendly.
 
 ## How to use
 
