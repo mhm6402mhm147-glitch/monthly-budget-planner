@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Monthly Budget Planner app icon">
+  <rect width="1024" height="1024" rx="180" fill="#0F4C5C"/>
+  <rect x="64" y="64" width="896" height="896" rx="160" fill="none" stroke="#E9C46A" stroke-width="16"/>
+  <text x="512" y="330" font-family="Arial, Helvetica, sans-serif" font-size="260" font-weight="bold" fill="#FFFFFF" text-anchor="middle">$</text>
+  <rect x="232" y="560" width="110" height="180" rx="12" fill="#E9C46A"/>
+  <rect x="382" y="480" width="110" height="260" rx="12" fill="#E9C46A"/>
+  <rect x="532" y="400" width="110" height="340" rx="12" fill="#E9C46A"/>
+  <rect x="682" y="320" width="110" height="420" rx="12" fill="#E9C46A"/>
+  <text x="512" y="900" font-family="Arial, Helvetica, sans-serif" font-size="72" font-weight="bold" letter-spacing="8" fill="#E9C46A" text-anchor="middle">BUDGET</text>
+</svg>

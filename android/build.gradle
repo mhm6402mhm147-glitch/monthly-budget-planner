@@ -1,0 +1,21 @@
+// Top-level build file — Monthly Budget Planner (Capacitor Android wrapper).
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.5.2'
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.20'
+    }
+}
+
+apply plugin: 'com.android.application'
+apply plugin: 'kotlin-android'
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
