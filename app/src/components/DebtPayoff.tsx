@@ -2,6 +2,7 @@ import { useStore } from '../state/store'
 import { t } from '../i18n/translations'
 import { formatMoney } from '../utils/format'
 import { debtRemainingTotal } from '../utils/calculations'
+import { safeMoney } from '../utils/validation'
 
 export default function DebtPayoff() {
   const { state, dispatch } = useStore()
@@ -17,7 +18,8 @@ export default function DebtPayoff() {
       </div>
       {state.debts.map((d) => {
         const paid = Math.max(0, d.target - d.remaining)
-        const pct = d.target > 0 ? (paid / d.target) * 100 : 0
+        // Capped 0..100: a negative remaining used to push the bar past 100%.
+        const pct = d.target > 0 ? Math.min(100, Math.max(0, (paid / d.target) * 100)) : 0
         return (
           <div className="card" key={d.id}>
             <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -29,7 +31,7 @@ export default function DebtPayoff() {
             <label>{t(lang, 'remaining')}
               <input
                 type="number" min="0" step="0.01" value={d.remaining}
-                onChange={(e) => dispatch({ type: 'UPDATE_DEBT', debt: { ...d, remaining: Math.max(0, Number(e.target.value) || 0) } })}
+                onChange={(e) => dispatch({ type: 'UPDATE_DEBT', debt: { ...d, remaining: safeMoney(Number(e.target.value)) } })}
               />
             </label>
           </div>

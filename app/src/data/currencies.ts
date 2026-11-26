@@ -52,7 +52,16 @@ const FIXED_RATES: Record<CurrencyCode, number> = Object.fromEntries(
 let liveRates: Partial<Record<CurrencyCode, number>> | null = null
 
 export function setLiveRates(rates: Partial<Record<CurrencyCode, number>> | null): void {
-  liveRates = rates
+  if (!rates || typeof rates !== 'object') { liveRates = null; return }
+  // Only finite, positive, known-code rates are kept: a live payload
+  // with 1e999 parses to Infinity, and Infinity used to reach the UI
+  // as "€∞" through rateFor.
+  const clean: Partial<Record<CurrencyCode, number>> = {}
+  for (const code of CURRENCIES.map((c) => c.code)) {
+    const v = (rates as Record<string, unknown>)[code]
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 1e7) clean[code] = v
+  }
+  liveRates = clean
 }
 
 export function getLiveRates(): Partial<Record<CurrencyCode, number>> | null {
@@ -61,24 +70,37 @@ export function getLiveRates(): Partial<Record<CurrencyCode, number>> | null {
 
 export function rateFor(code: CurrencyCode): number {
   const live = liveRates?.[code]
-  if (typeof live === 'number' && live > 0) return live
+  if (typeof live === 'number' && Number.isFinite(live) && live > 0) return live
   return FIXED_RATES[code] ?? 1
 }
 
 /** Convert an amount stored in USD to the display currency. */
 export function convertFromUsd(amountUsd: number, code: CurrencyCode): number {
+  if (typeof amountUsd !== 'number' || !Number.isFinite(amountUsd)) return 0
   return amountUsd * rateFor(code)
+}
+
+/** Is `code` one of the 15 supported currency codes? */
+export function isSupportedCurrency(code: unknown): code is CurrencyCode {
+  return typeof code === 'string' && CURRENCIES.some((c) => c.code === code)
 }
 
 /**
  * Format a USD amount in the given currency, with the correct symbol,
  * code and locale formatting (Intl.NumberFormat). Zero-decimal
  * currencies such as JPY are handled by Intl automatically.
+ * Unknown codes fall back to USD and non-finite amounts to $0.00,
+ * so a corrupt saved currency can never throw (Intl throws RangeError
+ * for invalid codes and TypeError for undefined).
  */
 export function formatCurrency(amountUsd: number, code: CurrencyCode): string {
-  const converted = convertFromUsd(amountUsd, code)
+  const safeCode: CurrencyCode = isSupportedCurrency(code) ? code : 'USD'
+  let safeAmount = typeof amountUsd === 'number' && Number.isFinite(amountUsd) ? amountUsd : 0
+  if (safeAmount === 0) safeAmount = 0 // normalise -0 so it never renders "-$0.00"
+  let converted = convertFromUsd(safeAmount, safeCode)
+  if (!Number.isFinite(converted)) converted = safeAmount // defensive: never format Infinity
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
-    currency: code,
+    currency: safeCode,
   }).format(converted)
 }

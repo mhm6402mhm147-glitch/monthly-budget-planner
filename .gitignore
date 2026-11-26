@@ -24,3 +24,6 @@ Thumbs.db
 # Editor
 .vscode/
 .idea/
+
+# Generated Capacitor web assets (copied from app/dist by CI)
+app/www/

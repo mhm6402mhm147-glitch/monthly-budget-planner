@@ -1,0 +1,13 @@
+// Applied only to the optional CI release build. Never modify the checked-in Android signing settings.
+gradle.beforeProject { project ->
+    project.pluginManager.withPlugin('com.android.application') {
+        project.extensions.getByName('androidComponents').finalizeDsl { android ->
+            def release = android.buildTypes.findByName('release')
+            if (release != null) {
+                release.signingConfig = null
+            }
+            android.defaultConfig.signingConfig = null
+            android.productFlavors.each { flavor -> flavor.signingConfig = null }
+        }
+    }
+}

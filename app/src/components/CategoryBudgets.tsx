@@ -20,7 +20,8 @@ export default function CategoryBudgets() {
       <h2 className="page-title">{t(lang, 'categoryBudgets')}</h2>
       {state.budgets.map((b) => {
         const spent = spentByCategory.get(b.name) ?? 0
-        const pct = b.amount > 0 ? Math.min(100, (spent / b.amount) * 100) : 0
+        // Floored at 0: a negative spent (hostile row) gave a negative bar width.
+        const pct = b.amount > 0 ? Math.min(100, Math.max(0, (spent / b.amount) * 100)) : 0
         return (
           <div className="card" key={b.id}>
             <div className="row" style={{ justifyContent: 'space-between' }}>

@@ -2,6 +2,7 @@ import { useStore } from '../state/store'
 import { t } from '../i18n/translations'
 import { formatMoney } from '../utils/format'
 import { debtRemainingTotal, netWorthTotal } from '../utils/calculations'
+import { safeMoney } from '../utils/validation'
 
 export default function NetWorth() {
   const { state } = useStore()
@@ -9,7 +10,9 @@ export default function NetWorth() {
   const lang = state.settings.language
   const netWorth = netWorthTotal(state.assets) - debtRemainingTotal(state.debts)
   const assets = state.assets.filter((a) => a.kind === 'Asset')
-  const assetTotal = assets.reduce((s, a) => s + a.amount, 0)
+  // safeMoney per row: a raw reduce NaN-poisoned the assets total on
+  // one hostile row (the same class of bug as the bills/grocery totals).
+  const assetTotal = assets.reduce((s, a) => s + safeMoney(a.amount), 0)
   const debtTotal = debtRemainingTotal(state.debts)
 
   return (

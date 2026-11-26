@@ -6,6 +6,7 @@ import { uid } from '../utils/format'
 import type { PaymentMethod, Transaction, TransactionType } from '../types'
 import { rateFor } from '../data/currencies'
 import { inMonth } from '../utils/calculations'
+import { isValidDay, MAX_AMOUNT } from '../utils/validation'
 
 const CATEGORIES = ['', 'Housing', 'Groceries', 'Utilities', 'Transport', 'Subscriptions', 'Personal', 'Entertainment', 'Health', 'Food', 'Software']
 
@@ -58,6 +59,12 @@ export default function Transactions() {
     const entered = Number(form.amount)
     if (!form.name.trim()) { setFormError(t(lang, 'completeRequiredFields')); return }
     if (!Number.isFinite(entered) || entered <= 0) { setFormError(t(lang, 'enterValidAmount')); return }
+    // Sub-cent amounts round to $0.00 on save — reject them up front.
+    if (Math.round(entered * 100) === 0) { setFormError(t(lang, 'enterValidAmount')); return }
+    // Cap: above $1bn integer-cent math loses precision.
+    if (entered > MAX_AMOUNT) { setFormError(t(lang, 'enterValidAmount')); return }
+    // Date must be a real day of the budget month ("abc", "99", "32" rejected).
+    if (!isValidDay(form.date, state.month)) { setFormError(t(lang, 'enterValidAmount')); return }
     setFormError('')
     // The amount is entered in the display currency. Convert it to USD
     // (the base currency) at the live rate right now, and store that
@@ -70,7 +77,8 @@ export default function Transactions() {
       type: form.type,
       amount,
       category: form.category,
-      date: form.date,
+      // Zero-pad: the number input returns "3", but dates are stored "03" everywhere else.
+      date: form.date.padStart(2, '0'),
       month: state.month,
       currency,
       exchange_rate: rate,
@@ -130,7 +138,7 @@ export default function Transactions() {
               <option value="Bank Transfer">Bank Transfer</option>
             </select>
           </label>
-          <label>{t(lang, 'date')}<input value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
+          <label>{t(lang, 'date')}<input type="number" min="1" max="31" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
           <div className="row full">
             <button className="primary" type="submit">{t(lang, 'save')}</button>
             <button type="button" onClick={() => setShowForm(false)}>{t(lang, 'cancel')}</button>

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useStore } from './state/store'
 import { RTL_LANGS, t } from './i18n/translations'
 import { useCurrency } from './hooks/useCurrency'
-import { inMonth, netAmount } from './utils/calculations'
+import { inMonth, netAmount, totalExpenses, totalIncome } from './utils/calculations'
 import Dashboard from './components/Dashboard'
 import Transactions from './components/Transactions'
 import CategoryBudgets from './components/CategoryBudgets'
@@ -121,8 +121,8 @@ export default function App() {
               </div>
             </div>
             <div className="card">
-              <p>{t(lang, 'income')}: {fmt(monthTx.filter((tx) => tx.type === 'Income').reduce((s, tx) => s + tx.amount, 0))}</p>
-              <p>{t(lang, 'expenses')}: {fmt(monthTx.filter((tx) => tx.type === 'Expense').reduce((s, tx) => s + tx.amount, 0))}</p>
+              <p>{t(lang, 'income')}: {fmt(totalIncome(monthTx))}</p>
+              <p>{t(lang, 'expenses')}: {fmt(totalExpenses(monthTx))}</p>
               <p><strong>{t(lang, 'net')}: {fmt(remaining)}</strong></p>
             </div>
           </div>

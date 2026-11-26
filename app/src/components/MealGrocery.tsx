@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useStore } from '../state/store'
 import { t } from '../i18n/translations'
 import { formatMoney, uid } from '../utils/format'
+import { MAX_AMOUNT, safeMoney, safeInt } from '../utils/validation'
 
 export default function MealGrocery() {
   const { state, dispatch } = useStore()
@@ -9,13 +10,21 @@ export default function MealGrocery() {
   const lang = state.settings.language
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ name: '', qty: '1', amount: '' })
-  const total = state.groceries.reduce((s, g) => s + g.amount * g.qty, 0)
+  // safeMoney per line: the raw `amount * qty` reduce NaN-poisoned
+  // the groceries total on one hostile row.
+  const total = state.groceries.reduce((s, g) => s + safeMoney(g.amount) * safeInt(g.qty, 1, 9999, 1), 0)
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
     const amount = Number(form.amount)
+    const qty = Number(form.qty)
     if (!form.name.trim() || !Number.isFinite(amount) || amount < 0) return
-    dispatch({ type: 'ADD_GROCERY', item: { id: uid(), name: form.name, qty: Number(form.qty) || 1, amount, bought: false } })
+    // Quantity must be a whole number 1..9999, amount capped at $1bn:
+    // 1e21 and qty 1e15 used to save and blow the line total up.
+    if (!Number.isInteger(qty) || qty < 1 || qty > 9999) return
+    if (amount > MAX_AMOUNT) return
+    if (amount !== 0 && Math.round(amount * 100) === 0) return // sub-cent amounts round to $0.00
+    dispatch({ type: 'ADD_GROCERY', item: { id: uid(), name: form.name.trim(), qty, amount, bought: false } })
     setShowForm(false)
   }
 
@@ -57,7 +66,7 @@ export default function MealGrocery() {
               <tr key={g.id}>
                 <td>{g.name}</td>
                 <td>{g.qty}</td>
-                <td>{formatMoney(g.amount * g.qty, currency)}</td>
+                <td>{formatMoney(safeMoney(g.amount) * safeInt(g.qty, 1, 9999, 1), currency)}</td>
                 <td>
                   <input type="checkbox" checked={g.bought} onChange={() => dispatch({ type: 'TOGGLE_GROCERY', id: g.id })} aria-label={t(lang, 'bought')} />
                 </td>

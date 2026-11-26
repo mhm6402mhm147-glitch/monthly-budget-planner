@@ -12,6 +12,7 @@ import {
   totalExpenses,
   totalIncome,
 } from '../utils/calculations'
+import { daysInMonth } from '../utils/validation'
 import { downloadCsv } from '../utils/exportCsv'
 import { DEMO_PREVIOUS_MONTH } from '../types'
 
@@ -63,7 +64,7 @@ function DailyBurnChart({ days }: { days: number[] }) {
     ctx.fillStyle = '#1c2b2e'
     ctx.font = '12px sans-serif'
     ctx.fillText('Day 1', 10, 178)
-    ctx.fillText('Day 30', 260, 178)
+    ctx.fillText(`Day ${days.length}`, 260, 178)
   }, [days])
   return <canvas ref={ref} width={300} height={190} aria-label="Daily burn rate chart" />
 }
@@ -78,11 +79,15 @@ export default function Analytics() {
   const byCategory = expensesByCategory(monthTx)
   const top = topCategory(monthTx)
   const { avg, elapsedDays } = averageDailySpend(monthTx)
-  const projected = projectedMonthEnd(monthTx)
-  const daily = expensesByDay(monthTx, 30)
+  const monthDays = daysInMonth(state.month)
+  const projected = projectedMonthEnd(monthTx, monthDays)
+  const daily = expensesByDay(monthTx, monthDays)
   const prev = DEMO_PREVIOUS_MONTH
   const momChange = ((expenses - prev.expenses) / prev.expenses) * 100
   const momIncomeChange = ((income - prev.income) / prev.income) * 100
+  // The conclusion is computed from the numbers, not hardcoded:
+  // spending grew faster only when its MoM % beats income's MoM %.
+  const spendingGrewFaster = momChange > momIncomeChange
 
   return (
     <div>
@@ -152,7 +157,7 @@ export default function Analytics() {
           </tbody>
         </table>
         <p className="muted">
-          Inflation note (demo): expenses are {momChange.toFixed(1)}% higher than {prev.month}, while income is {momIncomeChange.toFixed(1)}% higher — so spending grew faster than income this month.
+          Inflation note (demo): expenses are {momChange.toFixed(1)}% higher than {prev.month}, while income is {momIncomeChange.toFixed(1)}% higher — so {spendingGrewFaster ? 'spending grew faster than income' : 'income grew faster than spending'} this month.
           The {prev.month} figures are demo comparison data, not a second month of transactions.
         </p>
       </div>

@@ -3,6 +3,7 @@ import { useStore } from '../state/store'
 import { t } from '../i18n/translations'
 import { formatMoney, uid } from '../utils/format'
 import { subscriptionsMonthlyTotal } from '../utils/calculations'
+import { MAX_AMOUNT } from '../utils/validation'
 
 export default function Subscriptions() {
   const { state, dispatch } = useStore()
@@ -15,8 +16,8 @@ export default function Subscriptions() {
   function submit(e: React.FormEvent) {
     e.preventDefault()
     const amount = Number(form.amount)
-    if (!form.name.trim() || !Number.isFinite(amount) || amount <= 0) return
-    dispatch({ type: 'ADD_SUBSCRIPTION', sub: { id: uid(), ...form, amount } })
+    if (!form.name.trim() || !Number.isFinite(amount) || amount <= 0 || amount > MAX_AMOUNT) return
+    dispatch({ type: 'ADD_SUBSCRIPTION', sub: { id: uid(), ...form, name: form.name.trim(), amount } })
     setShowForm(false)
   }
 
@@ -61,7 +62,7 @@ export default function Subscriptions() {
             ))}
           </tbody>
         </table>
-        <p className="muted">{t(lang, 'cancelSaving')}: {formatMoney(monthly, currency)} {t(lang, 'perMonth')} — {t(lang, 'cancelSaving')}.</p>
+        <p className="muted">{t(lang, 'cancelAllSaving')}: {formatMoney(monthly, currency)} {t(lang, 'perMonth')}.</p>
       </div>
     </div>
   )
