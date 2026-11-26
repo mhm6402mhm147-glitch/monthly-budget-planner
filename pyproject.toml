@@ -1,0 +1,23 @@
+[project]
+name = "monthly-budget-planner-native"
+version = "1.0.0"
+description = "Local-first Monthly Budget Planner for desktop and Android"
+requires-python = ">=3.10"
+dependencies = [
+    "flet==0.86.5",
+    "requests>=2.32.4,<3",
+    "Babel>=2.17,<3",
+]
+
+[tool.flet]
+org = "com.monthlybudgetplanner"
+product = "Monthly Budget Planner"
+
+[tool.flet.app]
+module = "main"
+
+[tool.flet.android.permission]
+"android.permission.INTERNET" = true
+
+[tool.flet.macos.entitlement]
+"com.apple.security.network.client" = true
