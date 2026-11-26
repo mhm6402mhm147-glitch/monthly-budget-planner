@@ -19,14 +19,14 @@ export function demoData(): AppState {
   return {
     month: '2026-11',
     transactions: [
-      { id: 'tx-1', name: 'Paycheck', type: 'Income', amount: 3200, category: '', date: '01' },
-      { id: 'tx-2', name: 'Freelance work', type: 'Income', amount: 350, category: '', date: '12' },
-      { id: 'tx-3', name: 'Rent', type: 'Expense', amount: 1050, category: 'Housing', date: '03' },
-      { id: 'tx-4', name: 'Grocery shops', type: 'Expense', amount: 345.5, category: 'Groceries', date: '08' },
-      { id: 'tx-5', name: 'Utility bills', type: 'Expense', amount: 162.23, category: 'Utilities', date: '10' },
-      { id: 'tx-6', name: 'Fuel and transit', type: 'Expense', amount: 160, category: 'Transport', date: '14' },
-      { id: 'tx-7', name: 'Monthly subscriptions', type: 'Expense', amount: 319.27, category: 'Subscriptions', date: '16' },
-      { id: 'tx-8', name: 'Personal spending', type: 'Expense', amount: 94, category: 'Personal', date: '18' },
+      { id: 'tx-1', name: 'Paycheck', type: 'Income', amount: 3200, category: '', month: '2026-11', date: '01', currency: 'USD', exchange_rate: 1, payment_method: 'Bank Transfer' },
+      { id: 'tx-2', name: 'Freelance work', type: 'Income', amount: 350, category: '', month: '2026-11', date: '12', currency: 'USD', exchange_rate: 1, payment_method: 'Bank Transfer' },
+      { id: 'tx-3', name: 'Rent', type: 'Expense', amount: 1050, category: 'Housing', month: '2026-11', date: '03', currency: 'USD', exchange_rate: 1, payment_method: 'Bank Transfer' },
+      { id: 'tx-4', name: 'Grocery shops', type: 'Expense', amount: 345.5, category: 'Groceries', month: '2026-11', date: '08', currency: 'USD', exchange_rate: 1, payment_method: 'Card' },
+      { id: 'tx-5', name: 'Utility bills', type: 'Expense', amount: 162.23, category: 'Utilities', month: '2026-11', date: '10', currency: 'USD', exchange_rate: 1, payment_method: 'Bank Transfer' },
+      { id: 'tx-6', name: 'Fuel and transit', type: 'Expense', amount: 160, category: 'Transport', month: '2026-11', date: '14', currency: 'USD', exchange_rate: 1, payment_method: 'Card' },
+      { id: 'tx-7', name: 'Monthly subscriptions', type: 'Expense', amount: 319.27, category: 'Subscriptions', month: '2026-11', date: '16', currency: 'USD', exchange_rate: 1, payment_method: 'Card' },
+      { id: 'tx-8', name: 'Personal spending', type: 'Expense', amount: 94, category: 'Personal', month: '2026-11', date: '18', currency: 'USD', exchange_rate: 1, payment_method: 'Cash' },
     ],
     budgets: [
       { id: 'b-1', name: 'Housing', amount: 1050 },

@@ -1,3 +1,41 @@
+/* Bundled Noto fonts (from the ChatGPT build) — the app works truly
+   offline, including Arabic, Devanagari (Hindi) and CJK (Chinese).
+   License: src/assets/fonts/FONT-LICENSE.txt */
+@font-face {
+  font-family: 'Noto Sans';
+  src: url('./assets/fonts/noto-sans-regular.woff') format('woff');
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0000-024F, U+0300-036F, U+2000-206F, U+20A0-20CF, U+2100-21FF, U+2200-22FF, U+25A0-25FF, U+2600-26FF;
+}
+@font-face {
+  font-family: 'Noto Sans';
+  src: url('./assets/fonts/noto-sans-bold.woff') format('woff');
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+0000-024F, U+0300-036F, U+2000-206F, U+20A0-20CF, U+2100-21FF, U+2200-22FF, U+25A0-25FF, U+2600-26FF;
+}
+@font-face {
+  font-family: 'Noto Sans';
+  src: url('./assets/fonts/noto-arabic.woff') format('woff');
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: 'Noto Sans';
+  src: url('./assets/fonts/noto-devanagari.woff') format('woff');
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0900-097F, U+A8E0-A8FF, U+1CD0-1CFF;
+}
+@font-face {
+  font-family: 'Noto Sans';
+  src: url('./assets/fonts/noto-cjk.woff') format('woff');
+  font-weight: 400;
+  font-display: swap;
+}
+
 :root {
   --teal: #0f4c5c;
   --teal-dark: #0a3540;
@@ -19,9 +57,21 @@
 
 body {
   margin: 0;
-  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: 'Noto Sans', Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   background: var(--bg);
   color: var(--text);
+}
+
+.danger-text { color: var(--red); font-weight: 700; }
+
+.month-picker { color: #fff; font-size: 0.9rem; white-space: nowrap; }
+.month-picker input {
+  background: #fff;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font: inherit;
 }
 
 .app { min-height: 100vh; padding-bottom: 92px; }

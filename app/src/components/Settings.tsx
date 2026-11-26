@@ -3,6 +3,7 @@ import { useRates } from '../state/rates'
 import { LANGS, RTL_LANGS, t } from '../i18n/translations'
 import { CURRENCIES } from '../data/currencies'
 import { formatMoney } from '../utils/format'
+import { downloadCsv } from '../utils/exportCsv'
 import { netAmount, totalIncome } from '../utils/calculations'
 import type { Language } from '../types'
 
@@ -43,7 +44,7 @@ export default function Settings() {
         <p className="muted">One click changes the whole app.</p>
       </div>
       <div className="card">
-        <h3>{t(lang, 'currency')}</h3>
+        <h3>{t(lang, 'displayCurrency')}</h3>
         <div className="lang-grid">
           {CURRENCIES.map((c) => (
             <button
@@ -59,15 +60,18 @@ export default function Settings() {
         <p className="muted">
           {t(lang, 'net')}: {formatMoney(netAmount(state.transactions), state.settings.currency)} · {t(lang, 'income')}: {formatMoney(totalIncome(state.transactions), state.settings.currency)}
           <br />
-          {ratesOffline ? (
-            <span>⚠ {t(lang, 'offlineRates')}</span>
+          {rates.loading ? (
+            <span>{t(lang, 'fetchingRates')}</span>
+          ) : ratesOffline ? (
+            <span>⚠ {t(lang, 'offlineRates')} · {t(lang, 'fixedFallbackRate')}</span>
           ) : (
             <span>● {t(lang, 'liveRates')}{ratesTime ? ` ${ratesTime}` : ''}</span>
           )}
           <br />
-          Amounts are stored in USD. Live rates come from open.er-api.com
-          (fallback: Frankfurter), cached for up to 1 hour; if offline, the
-          app shows the last cached rates, or the fixed fallback rates.
+          {t(lang, 'rateSource')}: {rates.source === 'fixed' ? t(lang, 'fixedFallbackRate') : 'open.er-api.com / Frankfurter'}
+          {ratesTime ? ` · ${t(lang, 'lastUpdate')}: ${ratesTime}` : ''}
+          <br />
+          {t(lang, 'amountsSavedUsd')}
         </p>
         <button onClick={() => void rates.refresh()} disabled={rates.loading}>
           {rates.loading ? '…' : `↻ ${t(lang, 'refresh')}`}
@@ -86,6 +90,15 @@ export default function Settings() {
             </button>
           ))}
         </div>
+      </div>
+      <div className="card">
+        <h3>{t(lang, 'exportCsv')}</h3>
+        <p className="muted">
+          Downloads transactions.csv — date, amount_usd, currency, exchange_rate, category, payment_method, type, description — ready to load in Pandas (see data-science/).
+        </p>
+        <button className="primary" onClick={() => downloadCsv(state)}>
+          ⬇ {t(lang, 'exportCsv')}
+        </button>
       </div>
       <div className="card">
         <h3>{t(lang, 'resetDemo')}</h3>

@@ -31,7 +31,12 @@ export type TKey =
   | 'addBill' | 'addSubscription' | 'addGoal' | 'update' | 'groceries' | 'meals'
   | 'day' | 'slot' | 'qty' | 'bought' | 'markPaid' | 'markUnpaid' | 'cancelSaving'
   | 'cashFlow' | 'spendingByCategory' | 'noTransactions' | 'selectCategory' | 'currency'
-  | 'liveRates' | 'offlineRates' | 'refresh'
+  | 'liveRates' | 'offlineRates' | 'refresh' | 'analytics' | 'dailyBurnRate'
+  | 'monthOverMonth' | 'topCategory' | 'averageDailySpend' | 'projectedMonthEnd'
+  | 'exportCsv' | 'paymentMethod' | 'budgetMonth' | 'displayCurrency'
+  | 'enterValidAmount' | 'completeRequiredFields' | 'amountsSavedUsd'
+  | 'rateSource' | 'lastUpdate' | 'fixedFallbackRate' | 'fetchingRates'
+  | 'noEntriesYet' | 'recordExpenseToSee' | 'paycheckForecastNote'
 
 type Dict = Record<TKey, string>
 
@@ -59,7 +64,7 @@ const en: Dict = {
   update: 'Update', groceries: 'Groceries', meals: 'Meals', day: 'Day', slot: 'Meal',
   qty: 'Qty', bought: 'Bought', markPaid: 'Mark paid', markUnpaid: 'Mark unpaid',
   cancelSaving: 'Cancel and save', cashFlow: 'Cash Flow', spendingByCategory: 'Spending by Category',
-  noTransactions: 'No transactions yet.', selectCategory: 'Select a category', currency: 'Currency',  liveRates: 'Live rates updated', offlineRates: 'Offline — showing last / fixed rates', refresh: 'Refresh',
+  noTransactions: 'No transactions yet.', selectCategory: 'Select a category', currency: 'Currency',  liveRates: 'Live rates updated', offlineRates: 'Offline — showing last / fixed rates', refresh: 'Refresh', analytics: 'Analytics', dailyBurnRate: 'Daily burn rate', monthOverMonth: 'Month over month', topCategory: 'Top category', averageDailySpend: 'Average daily spend', projectedMonthEnd: 'Projected month-end spend', exportCsv: 'Export CSV', paymentMethod: 'Payment method', budgetMonth: 'Budget month', displayCurrency: 'Display currency', enterValidAmount: 'Enter a valid amount.', completeRequiredFields: 'Complete the required fields.', amountsSavedUsd: 'Amounts are saved in USD. Currency changes affect display and entry only.', rateSource: 'Rate source', lastUpdate: 'Last update', fixedFallbackRate: 'Fixed fallback rate', fetchingRates: 'Fetching live rates…', noEntriesYet: 'No entries yet.', recordExpenseToSee: 'Record an expense to see the category breakdown.', paycheckForecastNote: 'Paycheck plans are forecasts. Record actual income in Transactions.',
 }
 
 const fr: Dict = {
@@ -86,7 +91,7 @@ const fr: Dict = {
   update: 'Mettre à jour', groceries: 'Courses', meals: 'Repas', day: 'Jour', slot: 'Repas',
   qty: 'Qté', bought: 'Acheté', markPaid: 'Marquer payé', markUnpaid: 'Marquer impayé',
   cancelSaving: 'Annuler et économiser', cashFlow: 'Flux de trésorerie', spendingByCategory: 'Dépenses par catégorie',
-  noTransactions: 'Aucune transaction pour le moment.', selectCategory: 'Choisir une catégorie', currency: 'Devise',  liveRates: 'Taux en direct mis à jour', offlineRates: 'Hors ligne — derniers taux / taux fixes affichés', refresh: 'Actualiser',
+  noTransactions: 'Aucune transaction pour le moment.', selectCategory: 'Choisir une catégorie', currency: 'Devise',  liveRates: 'Taux en direct mis à jour', offlineRates: 'Hors ligne — derniers taux / taux fixes affichés', refresh: 'Actualiser', analytics: 'Analyses', dailyBurnRate: 'Dépense quotidienne', monthOverMonth: 'Mois par mois', topCategory: 'Catégorie principale', averageDailySpend: 'Dépense quotidienne moyenne', projectedMonthEnd: 'Dépense prévue en fin de mois', exportCsv: 'Exporter CSV', paymentMethod: 'Mode de paiement', budgetMonth: 'Mois du budget', displayCurrency: 'Devise d’affichage', enterValidAmount: 'Saisissez un montant valide.', completeRequiredFields: 'Remplissez les champs obligatoires.', amountsSavedUsd: 'Les montants sont enregistrés en USD. La devise choisie s’applique à l’affichage et à la saisie.', rateSource: 'Source des taux', lastUpdate: 'Dernière mise à jour', fixedFallbackRate: 'Taux fixe de secours', fetchingRates: 'Récupération des taux en direct…', noEntriesYet: 'Aucune entrée pour le moment.', recordExpenseToSee: 'Saisissez une dépense pour voir la répartition.', paycheckForecastNote: 'Les plans de paie sont des prévisions. Saisissez les revenus réels dans Transactions.',
 }
 
 const es: Dict = {
@@ -113,7 +118,7 @@ const es: Dict = {
   update: 'Actualizar', groceries: 'Compras', meals: 'Comidas', day: 'Día', slot: 'Comida',
   qty: 'Cant.', bought: 'Comprado', markPaid: 'Marcar pagado', markUnpaid: 'Marcar sin pagar',
   cancelSaving: 'Cancelar y ahorrar', cashFlow: 'Flujo de caja', spendingByCategory: 'Gasto por categoría',
-  noTransactions: 'Aún no hay transacciones.', selectCategory: 'Selecciona una categoría', currency: 'Moneda',  liveRates: 'Tipos en vivo actualizados', offlineRates: 'Sin conexión — se muestran los últimos tipos / tipos fijos', refresh: 'Actualizar',
+  noTransactions: 'Aún no hay transacciones.', selectCategory: 'Selecciona una categoría', currency: 'Moneda',  liveRates: 'Tipos en vivo actualizados', offlineRates: 'Sin conexión — se muestran los últimos tipos / tipos fijos', refresh: 'Actualizar', analytics: 'Análisis', dailyBurnRate: 'Gasto diario', monthOverMonth: 'Mes a mes', topCategory: 'Categoría principal', averageDailySpend: 'Gasto diario promedio', projectedMonthEnd: 'Gasto previsto a fin de mes', exportCsv: 'Exportar CSV', paymentMethod: 'Método de pago', budgetMonth: 'Mes del presupuesto', displayCurrency: 'Moneda de visualización', enterValidAmount: 'Introduce un importe válido.', completeRequiredFields: 'Completa los campos obligatorios.', amountsSavedUsd: 'Los importes se guardan en USD. La moneda seleccionada se usa para mostrar e introducir importes.', rateSource: 'Fuente del tipo de cambio', lastUpdate: 'Última actualización', fixedFallbackRate: 'Tipo fijo de respaldo', fetchingRates: 'Consultando tipos de cambio en directo…', noEntriesYet: 'Todavía no hay registros.', recordExpenseToSee: 'Registra un gasto para ver el desglose.', paycheckForecastNote: 'Los planes son previsiones. Registra los ingresos reales en Transacciones.',
 }
 
 const nl: Dict = {
@@ -140,7 +145,7 @@ const nl: Dict = {
   update: 'Bijwerken', groceries: 'Boodschappen', meals: 'Maaltijden', day: 'Dag', slot: 'Maaltijd',
   qty: 'Aantal', bought: 'Gekocht', markPaid: 'Markeer als betaald', markUnpaid: 'Markeer als onbetaald',
   cancelSaving: 'Annuleren en besparen', cashFlow: 'Kasstroom', spendingByCategory: 'Uitgaven per categorie',
-  noTransactions: 'Nog geen transacties.', selectCategory: 'Kies een categorie', currency: 'Valuta',  liveRates: 'Livekoersen bijgewerkt', offlineRates: 'Offline — laatste / vaste koersen weergegeven', refresh: 'Vernieuwen',
+  noTransactions: 'Nog geen transacties.', selectCategory: 'Kies een categorie', currency: 'Valuta',  liveRates: 'Livekoersen bijgewerkt', offlineRates: 'Offline — laatste / vaste koersen weergegeven', refresh: 'Vernieuwen', analytics: 'Analyse', dailyBurnRate: 'Dagelijkse uitgaven', monthOverMonth: 'Maand-op-maand', topCategory: 'Topcategorie', averageDailySpend: 'Gemiddelde dagelijkse uitgaven', projectedMonthEnd: 'Verwachte uitgaven einde maand', exportCsv: 'CSV exporteren', paymentMethod: 'Betaalmethode', budgetMonth: 'Budgetmaand', displayCurrency: 'Weergavevaluta', enterValidAmount: 'Voer een geldig bedrag in.', completeRequiredFields: 'Vul de verplichte velden in.', amountsSavedUsd: 'Bedragen worden in USD opgeslagen. De gekozen valuta geldt voor weergave en invoer.', rateSource: 'Koersbron', lastUpdate: 'Laatst bijgewerkt', fixedFallbackRate: 'Vaste terugvalkoers', fetchingRates: 'Livekoersen ophalen…', noEntriesYet: 'Nog geen vermeldingen.', recordExpenseToSee: 'Voeg een uitgave toe om de verdeling te zien.', paycheckForecastNote: 'Salarisplannen zijn prognoses. Registreer werkelijke inkomsten bij Transacties.',
 }
 
 const de: Dict = {
@@ -167,7 +172,7 @@ const de: Dict = {
   update: 'Aktualisieren', groceries: 'Lebensmittel', meals: 'Mahlzeiten', day: 'Tag', slot: 'Mahlzeit',
   qty: 'Menge', bought: 'Gekauft', markPaid: 'Als bezahlt markieren', markUnpaid: 'Als unbezahlt markieren',
   cancelSaving: 'Abbrechen und sparen', cashFlow: 'Cashflow', spendingByCategory: 'Ausgaben nach Kategorie',
-  noTransactions: 'Noch keine Transaktionen.', selectCategory: 'Kategorie wählen', currency: 'Währung',  liveRates: 'Live-Kurse aktualisiert', offlineRates: 'Offline — letzte / feste Kurse angezeigt', refresh: 'Aktualisieren',
+  noTransactions: 'Noch keine Transaktionen.', selectCategory: 'Kategorie wählen', currency: 'Währung',  liveRates: 'Live-Kurse aktualisiert', offlineRates: 'Offline — letzte / feste Kurse angezeigt', refresh: 'Aktualisieren', analytics: 'Analyse', dailyBurnRate: 'Tägliche Ausgaben', monthOverMonth: 'Monat im Vergleich', topCategory: 'Top-Kategorie', averageDailySpend: 'Durchschnittliche Tagesausgaben', projectedMonthEnd: 'Prognostizierte Monatsendausgaben', exportCsv: 'CSV exportieren', paymentMethod: 'Zahlungsmethode', budgetMonth: 'Budgetmonat', displayCurrency: 'Anzeigewährung', enterValidAmount: 'Gib einen gültigen Betrag ein.', completeRequiredFields: 'Fülle die Pflichtfelder aus.', amountsSavedUsd: 'Beträge werden in USD gespeichert. Die gewählte Währung gilt für Anzeige und Eingabe.', rateSource: 'Wechselkursquelle', lastUpdate: 'Letzte Aktualisierung', fixedFallbackRate: 'Fester Ersatzkurs', fetchingRates: 'Live-Wechselkurse werden geladen…', noEntriesYet: 'Noch keine Einträge.', recordExpenseToSee: 'Buche eine Ausgabe für die Aufschlüsselung.', paycheckForecastNote: 'Gehaltspläne sind Prognosen. Erfasse tatsächliche Einnahmen unter Transaktionen.',
 }
 
 const it: Dict = {
@@ -194,7 +199,7 @@ const it: Dict = {
   update: 'Aggiorna', groceries: 'Spesa', meals: 'Pasti', day: 'Giorno', slot: 'Pasto',
   qty: 'Qtà', bought: 'Comprato', markPaid: 'Segna come pagato', markUnpaid: 'Segna come non pagato',
   cancelSaving: 'Annulla e risparmia', cashFlow: 'Flusso di cassa', spendingByCategory: 'Spese per categoria',
-  noTransactions: 'Ancora nessuna transazione.', selectCategory: 'Seleziona una categoria', currency: 'Valuta',  liveRates: 'Tassi in tempo reale aggiornati', offlineRates: 'Offline — ultimi tassi / tassi fissi mostrati', refresh: 'Aggiorna',
+  noTransactions: 'Ancora nessuna transazione.', selectCategory: 'Seleziona una categoria', currency: 'Valuta',  liveRates: 'Tassi in tempo reale aggiornati', offlineRates: 'Offline — ultimi tassi / tassi fissi mostrati', refresh: 'Aggiorna', analytics: 'Analisi', dailyBurnRate: 'Spesa giornaliera', monthOverMonth: 'Mese su mese', topCategory: 'Categoria principale', averageDailySpend: 'Spesa media giornaliera', projectedMonthEnd: 'Spesa prevista a fine mese', exportCsv: 'Esporta CSV', paymentMethod: 'Metodo di pagamento', budgetMonth: 'Mese del budget', displayCurrency: 'Valuta di visualizzazione', enterValidAmount: 'Inserisci un importo valido.', completeRequiredFields: 'Compila i campi obbligatori.', amountsSavedUsd: 'Gli importi sono salvati in USD. La valuta scelta vale per visualizzazione e inserimento.', rateSource: 'Fonte del tasso', lastUpdate: 'Ultimo aggiornamento', fixedFallbackRate: 'Tasso fisso di riserva', fetchingRates: 'Caricamento dei tassi aggiornati…', noEntriesYet: 'Nessuna voce per ora.', recordExpenseToSee: 'Registra una spesa per vedere il dettaglio.', paycheckForecastNote: 'I piani sono previsioni. Registra le entrate effettive nei Movimenti.',
 }
 
 const pt: Dict = {
@@ -221,7 +226,7 @@ const pt: Dict = {
   update: 'Atualizar', groceries: 'Compras', meals: 'Refeições', day: 'Dia', slot: 'Refeição',
   qty: 'Qtd.', bought: 'Comprado', markPaid: 'Marcar como pago', markUnpaid: 'Marcar como não pago',
   cancelSaving: 'Cancelar e economizar', cashFlow: 'Fluxo de caixa', spendingByCategory: 'Gastos por categoria',
-  noTransactions: 'Ainda não há transações.', selectCategory: 'Selecione uma categoria', currency: 'Moeda',  liveRates: 'Taxas ao vivo atualizadas', offlineRates: 'Offline — mostrando últimas / taxas fixas', refresh: 'Atualizar',
+  noTransactions: 'Ainda não há transações.', selectCategory: 'Selecione uma categoria', currency: 'Moeda',  liveRates: 'Taxas ao vivo atualizadas', offlineRates: 'Offline — mostrando últimas / taxas fixas', refresh: 'Atualizar', analytics: 'Análise', dailyBurnRate: 'Gasto diário', monthOverMonth: 'Mês a mês', topCategory: 'Categoria principal', averageDailySpend: 'Gasto diário médio', projectedMonthEnd: 'Gasto previsto no fim do mês', exportCsv: 'Exportar CSV', paymentMethod: 'Método de pagamento', budgetMonth: 'Mês do orçamento', displayCurrency: 'Moeda de apresentação', enterValidAmount: 'Introduza um valor válido.', completeRequiredFields: 'Preencha os campos obrigatórios.', amountsSavedUsd: 'Os valores são guardados em USD. A moeda selecionada aplica-se à apresentação e introdução.', rateSource: 'Fonte da taxa', lastUpdate: 'Última atualização', fixedFallbackRate: 'Taxa fixa de recurso', fetchingRates: 'A obter taxas em tempo real…', noEntriesYet: 'Ainda sem registos.', recordExpenseToSee: 'Registe uma despesa para ver a distribuição.', paycheckForecastNote: 'Os planos são previsões. Registe o rendimento real em Transações.',
 }
 
 const ar: Dict = {
@@ -248,7 +253,7 @@ const ar: Dict = {
   update: 'تحديث', groceries: 'البقالة', meals: 'الوجبات', day: 'اليوم', slot: 'الوجبة',
   qty: 'الكمية', bought: 'تم شراؤه', markPaid: 'تحديد كمدفوع', markUnpaid: 'تحديد كغير مدفوع',
   cancelSaving: 'إلغاء وحفظ', cashFlow: 'التدفق النقدي', spendingByCategory: 'الإنفاق حسب الفئة',
-  noTransactions: 'لا توجد معاملات بعد.', selectCategory: 'اختر فئة', currency: 'العملة',  liveRates: 'تم تحديث الأسعار المباشرة', offlineRates: 'دون اتصال — يتم عرض آخر الأسعار / الأسعار الثابتة', refresh: 'تحديث',
+  noTransactions: 'لا توجد معاملات بعد.', selectCategory: 'اختر فئة', currency: 'العملة',  liveRates: 'تم تحديث الأسعار المباشرة', offlineRates: 'دون اتصال — يتم عرض آخر الأسعار / الأسعار الثابتة', refresh: 'تحديث', analytics: 'التحليلات', dailyBurnRate: 'معدل الإنفاق اليومي', monthOverMonth: 'شهرًا بشهر', topCategory: 'الفئة الأعلى', averageDailySpend: 'متوسط الإنفاق اليومي', projectedMonthEnd: 'الإنفاق المتوقع في نهاية الشهر', exportCsv: 'تصدير CSV', paymentMethod: 'طريقة الدفع', budgetMonth: 'شهر الميزانية', displayCurrency: 'عملة العرض', enterValidAmount: 'أدخل مبلغًا صالحًا.', completeRequiredFields: 'أكمل الحقول المطلوبة.', amountsSavedUsd: 'تُحفظ المبالغ بالدولار الأمريكي. تُستخدم العملة المختارة للعرض والإدخال.', rateSource: 'مصدر سعر الصرف', lastUpdate: 'آخر تحديث', fixedFallbackRate: 'سعر ثابت احتياطي', fetchingRates: 'جارٍ جلب أسعار الصرف المباشرة…', noEntriesYet: 'لا توجد سجلات بعد.', recordExpenseToSee: 'سجّل مصروفًا لعرض التوزيع حسب الفئة.', paycheckForecastNote: 'خطط الرواتب تقديرية. سجّل الدخل الفعلي في المعاملات.',
 }
 
 const zh: Dict = {
@@ -275,7 +280,7 @@ const zh: Dict = {
   update: '更新', groceries: '购物', meals: '餐食', day: '日期', slot: '餐次',
   qty: '数量', bought: '已购买', markPaid: '标记为已付', markUnpaid: '标记为未付',
   cancelSaving: '取消并保存', cashFlow: '现金流', spendingByCategory: '按类别支出',
-  noTransactions: '暂无交易。', selectCategory: '选择类别', currency: '货币',  liveRates: '实时汇率已更新', offlineRates: '离线 — 显示上次 / 固定汇率', refresh: '刷新',
+  noTransactions: '暂无交易。', selectCategory: '选择类别', currency: '货币',  liveRates: '实时汇率已更新', offlineRates: '离线 — 显示上次 / 固定汇率', refresh: '刷新', analytics: '分析', dailyBurnRate: '每日支出', monthOverMonth: '环比', topCategory: '最大类别', averageDailySpend: '日均支出', projectedMonthEnd: '预计月末支出', exportCsv: '导出 CSV', paymentMethod: '付款方式', budgetMonth: '预算月份', displayCurrency: '显示货币', enterValidAmount: '请输入有效的金额。', completeRequiredFields: '请填写必填字段。', amountsSavedUsd: '金额以美元保存。所选货币用于显示和输入。', rateSource: '汇率来源', lastUpdate: '上次更新', fixedFallbackRate: '固定备用汇率', fetchingRates: '正在获取实时汇率…', noEntriesYet: '暂无记录。', recordExpenseToSee: '记录一笔支出即可查看分类明细。', paycheckForecastNote: '工资计划是预测值。请在交易中记录实际收入。',
 }
 
 const hi: Dict = {
@@ -302,7 +307,7 @@ const hi: Dict = {
   update: 'अपडेट करें', groceries: 'किराना', meals: 'भोजन', day: 'दिन', slot: 'भोजन',
   qty: 'मात्रा', bought: 'खरीदा गया', markPaid: 'भुगतान किया चिह्नित करें', markUnpaid: 'अवैतनिक चिह्नित करें',
   cancelSaving: 'रद्द करें और बचाएं', cashFlow: 'नकदी प्रवाह', spendingByCategory: 'श्रेणी के अनुसार व्यय',
-  noTransactions: 'अभी तक कोई लेन-देन नहीं।', selectCategory: 'श्रेणी चुनें', currency: 'मुद्रा',  liveRates: 'लाइव दरें अपडेट की गईं', offlineRates: 'ऑफ़लाइन — अंतिम / निश्चित दरें दिखाई जा रही हैं', refresh: 'रीफ़्रेश करें',
+  noTransactions: 'अभी तक कोई लेन-देन नहीं।', selectCategory: 'श्रेणी चुनें', currency: 'मुद्रा',  liveRates: 'लाइव दरें अपडेट की गईं', offlineRates: 'ऑफ़लाइन — अंतिम / निश्चित दरें दिखाई जा रही हैं', refresh: 'रीफ़्रेश करें', analytics: 'विश्लेषण', dailyBurnRate: 'दैनिक खर्च दर', monthOverMonth: 'माह-दर-माह', topCategory: 'शीर्ष श्रेणी', averageDailySpend: 'औसत दैनिक खर्च', projectedMonthEnd: 'माह-अंत अनुमानित खर्च', exportCsv: 'CSV निर्यात करें', paymentMethod: 'भुगतान विधि', budgetMonth: 'बजट माह', displayCurrency: 'प्रदर्शन मुद्रा', enterValidAmount: 'मान्य राशि दर्ज करें।', completeRequiredFields: 'ज़रूरी फ़ील्ड भरें।', amountsSavedUsd: 'राशियाँ USD में सहेजी जाती हैं। चुनी हुई मुद्रा प्रदर्शन और प्रविष्टि पर लागू होती है।', rateSource: 'दर का स्रोत', lastUpdate: 'अंतिम अपडेट', fixedFallbackRate: 'निश्चित वैकल्पिक दर', fetchingRates: 'लाइव दरें प्राप्त हो रही हैं…', noEntriesYet: 'अभी कोई प्रविष्टि नहीं है।', recordExpenseToSee: 'श्रेणीवार विवरण देखने के लिए खर्च दर्ज करें।', paycheckForecastNote: 'वेतन योजनाएँ अनुमान हैं। वास्तविक आय लेन-देन में दर्ज करें।',
 }
 
 const ur: Dict = {
@@ -329,7 +334,7 @@ const ur: Dict = {
   update: 'اپ ڈیٹ کریں', groceries: 'کریانہ', meals: 'کھانے', day: 'دن', slot: 'کھانا',
   qty: 'مقدار', bought: 'خریدا گیا', markPaid: 'ادا شدہ نشان زد کریں', markUnpaid: 'غیر ادا شدہ نشان زد کریں',
   cancelSaving: 'منسوخ کریں اور بچائیں', cashFlow: 'نقد بہاؤ', spendingByCategory: 'زمرہ کے لحاظ سے خرچ',
-  noTransactions: 'ابھی تک کوئی لین دین نہیں۔', selectCategory: 'زمرہ منتخب کریں', currency: 'کرنسی',  liveRates: 'براہ راست نرخ اپ ڈیٹ ہو گئے', offlineRates: 'آف لائن — آخری / مقررہ نرخ دکھائے جا رہے ہیں', refresh: 'تازہ کریں',
+  noTransactions: 'ابھی تک کوئی لین دین نہیں۔', selectCategory: 'زمرہ منتخب کریں', currency: 'کرنسی',  liveRates: 'براہ راست نرخ اپ ڈیٹ ہو گئے', offlineRates: 'آف لائن — آخری / مقررہ نرخ دکھائے جا رہے ہیں', refresh: 'تازہ کریں', analytics: 'تجزیات', dailyBurnRate: 'یومیہ خرچ کی شرح', monthOverMonth: 'ماہ بہ ماہ', topCategory: 'سرفہرست زمرہ', averageDailySpend: 'اوسط یومیہ خرچ', projectedMonthEnd: 'ماہ کے آخر میں متوقع خرچ', exportCsv: 'CSV برآمد کریں', paymentMethod: 'ادائیگی کا طریقہ', budgetMonth: 'بجٹ کا مہینہ', displayCurrency: 'ظاہری کرنسی', enterValidAmount: 'درست رقم درج کریں۔', completeRequiredFields: 'ضروری خانے پُر کریں۔', amountsSavedUsd: 'رقوم امریکی ڈالر میں محفوظ ہوتی ہیں۔ منتخب کرنسی دکھانے اور درج کرنے کے لیے ہے۔', rateSource: 'شرح کا ذریعہ', lastUpdate: 'آخری اپ ڈیٹ', fixedFallbackRate: 'مقررہ متبادل شرح', fetchingRates: 'لائیو نرخ حاصل کیے جا رہے ہیں…', noEntriesYet: 'ابھی کوئی اندراج نہیں ہے۔', recordExpenseToSee: 'زمرہ وار تفصیل دیکھنے کے لیے خرچ درج کریں۔', paycheckForecastNote: 'تنخواہ کے منصوبے تخمینی ہیں۔ اصل آمدنی لین دین میں درج کریں۔',
 }
 
 export const translations: Record<Language, Dict> = {

@@ -1,0 +1,9 @@
+date,amount_usd,currency,exchange_rate,category,payment_method,type,description
+2026-11-01,3200.00,USD,1.0,,Bank Transfer,Income,Paycheck
+2026-11-12,350.00,USD,1.0,,Bank Transfer,Income,Freelance work
+2026-11-03,1050.00,USD,1.0,Housing,Bank Transfer,Expense,Rent
+2026-11-08,345.50,USD,1.0,Groceries,Card,Expense,Grocery shops
+2026-11-10,162.23,USD,1.0,Utilities,Bank Transfer,Expense,Utility bills
+2026-11-14,160.00,USD,1.0,Transport,Card,Expense,Fuel and transit
+2026-11-16,319.27,USD,1.0,Subscriptions,Card,Expense,Monthly subscriptions
+2026-11-18,94.00,USD,1.0,Personal,Cash,Expense,Personal spending

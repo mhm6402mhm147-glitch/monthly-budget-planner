@@ -120,6 +120,21 @@ Note: the native apps have **not** been compiled here — this project is
 set up so they can be built on a machine with Android Studio, Xcode,
 or Rust installed. The web version (`www/`) runs anywhere as-is.
 
+## Portfolio — BSDS, Virtual University
+
+**Built by Muhammad Hamza — BS Data Science, 1st Semester, Virtual University (VU), Pakistan.**
+
+This project is portfolio work for a BSDS degree: a complete budget
+planner that goes from a working app, to clean exportable data, to a
+Pandas analysis.
+
+- **What was built:** a monthly budget planner with dashboard, transactions, budgets, bills, paycheck, subscriptions, debt payoff, savings goals, net worth, meal & grocery planning, plus an Analytics tab (category breakdown, daily burn rate, month-over-month, projected spend), a month picker, and CSV export. Totals are summed in integer USD cents; the transaction editor captures the exchange rate when the form opens; Noto fonts are bundled so it renders offline in all 11 languages.
+- **Tech stack:** TypeScript + React 18 + Vite (`app/`), Capacitor for Android/iOS and Tauri for Windows/macOS/Linux, live exchange rates from open.er-api.com (Frankfurter fallback, cached hourly, offline fallback), i18n in 11 languages with RTL for Arabic/Urdu, local-first storage.
+- **Data science (`data-science/`):** the app exports a clean CSV (`date, amount_usd, currency, exchange_rate, category, payment_method, type, description`) that loads straight into Pandas. `analysis.py` / `analysis.ipynb` show category breakdown, daily burn, month-over-month, a z-score + IQR anomaly detector, and a next-month forecaster — clearly labelled as a Semester-1 starter model, not production ML.
+- **i18n:** all labels live in structured translation dictionaries in `app/src/i18n/translations.ts` (en.json-style keys, one dictionary per language), with RTL layout for Arabic and Urdu.
+- **Honest note on storage:** the web app stores data locally in the browser's localStorage (local-first). It does **not** use SQLite — SQLite / Drift is the native-mobile next step, not something already done.
+- **Future work:** a Flutter/Flet rewrite is an option (single codebase for Android, Windows, macOS, Linux), a local-first SQLite/Drift database using the same clean schema, and — by Semester 4 — a proper Expense Anomaly Detector and Next-Month Spending Forecaster built from several months of real exported data.
+
 ## Licence
 
 MIT — free to use, share and adapt.

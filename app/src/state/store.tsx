@@ -24,6 +24,7 @@ type Action =
   | { type: 'SET_LANGUAGE'; language: Language }
   | { type: 'SET_BILL_ALERT_DAYS'; days: number }
   | { type: 'SET_CURRENCY'; currency: CurrencyCode }
+  | { type: 'SET_MONTH'; month: string }
   | { type: 'RESET_DEMO' }
   | { type: 'CLEAR_ALL' }
 
@@ -83,6 +84,10 @@ function reducer(state: AppState, action: Action): AppState {
       return { ...state, settings: { ...state.settings, billAlertDays: action.days } }
     case 'SET_CURRENCY':
       return { ...state, settings: { ...state.settings, currency: action.currency } }
+    case 'SET_MONTH':
+      // Only YYYY-MM values are accepted; the demo month is 2026-11.
+      if (!/^\d{4}-\d{2}$/.test(action.month)) return state
+      return { ...state, month: action.month }
     case 'RESET_DEMO':
       // Restore the demo month but keep the user's language/currency.
       return { ...demoData(), settings: state.settings }
@@ -99,9 +104,19 @@ function loadInitial(): AppState {
     if (!raw) return demoData()
     const parsed = JSON.parse(raw) as AppState
     if (!parsed || !Array.isArray(parsed.transactions)) return demoData()
-    // Migrate older saved state that predates the currency setting.
+    // Migrate older saved state that predates the currency setting and the
+    // clean transaction schema (currency / exchange_rate / payment_method).
+    const transactions = parsed.transactions.map((tx) => ({
+      ...tx,
+      month: tx.month ?? parsed.month ?? '2026-11',
+      currency: tx.currency ?? 'USD',
+      exchange_rate: tx.exchange_rate ?? 1,
+      payment_method: tx.payment_method ?? 'Cash',
+    }))
     return {
       ...parsed,
+      transactions,
+      month: parsed.month ?? '2026-11',
       settings: {
         language: parsed.settings?.language ?? 'en',
         billAlertDays: parsed.settings?.billAlertDays ?? 7,

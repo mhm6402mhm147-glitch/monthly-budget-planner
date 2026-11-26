@@ -3,7 +3,9 @@ import { useStore } from '../state/store'
 import { t } from '../i18n/translations'
 import { formatMoney } from '../utils/format'
 import { uid } from '../utils/format'
-import type { Transaction, TransactionType } from '../types'
+import type { PaymentMethod, Transaction, TransactionType } from '../types'
+import { rateFor } from '../data/currencies'
+import { inMonth } from '../utils/calculations'
 
 const CATEGORIES = ['', 'Housing', 'Groceries', 'Utilities', 'Transport', 'Subscriptions', 'Personal', 'Entertainment', 'Health', 'Food', 'Software']
 
@@ -16,39 +18,65 @@ export default function Transactions() {
   const [catFilter, setCatFilter] = useState('')
   const [editing, setEditing] = useState<Transaction | null>(null)
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ name: '', type: 'Expense' as TransactionType, amount: '', category: '', date: '01' })
+  const [form, setForm] = useState({ name: '', type: 'Expense' as TransactionType, amount: '', category: '', date: '01', payment_method: 'Cash' as PaymentMethod })
+  const [formError, setFormError] = useState('')
+  // Currency-aware editor (adapted from ChatGPT's RecordEditor):
+  // capture the exchange rate when the form opens and keep it while
+  // the form is open, so a background live-rate refresh cannot change
+  // the conversion mid-edit.
+  const [openingRate, setOpeningRate] = useState(1)
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return state.transactions.filter((tx) => {
+    return inMonth(state.transactions, state.month).filter((tx) => {
       if (typeFilter !== 'All' && tx.type !== typeFilter) return false
       if (catFilter && tx.category !== catFilter) return false
       if (q && !tx.name.toLowerCase().includes(q) && !tx.category.toLowerCase().includes(q)) return false
       return true
     })
-  }, [state.transactions, search, typeFilter, catFilter])
+  }, [state.transactions, state.month, search, typeFilter, catFilter])
 
   function openAdd() {
+    setOpeningRate(rateFor(currency))
     setEditing(null)
-    setForm({ name: '', type: 'Expense', amount: '', category: '', date: '01' })
+    setForm({ name: '', type: 'Expense', amount: '', category: '', date: '01', payment_method: 'Cash' })
     setShowForm(true)
   }
 
   function openEdit(tx: Transaction) {
+    const rate = rateFor(currency)
+    setOpeningRate(rate)
     setEditing(tx)
-    setForm({ name: tx.name, type: tx.type, amount: String(tx.amount), category: tx.category, date: tx.date })
+    // Show the amount in the display currency; it is converted back to USD on save.
+    const displayAmount = tx.amount * rate
+    setForm({ name: tx.name, type: tx.type, amount: String(Math.round(displayAmount * 100) / 100), category: tx.category, date: tx.date, payment_method: tx.payment_method ?? 'Cash' })
     setShowForm(true)
   }
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    const amount = Number(form.amount)
-    if (!form.name.trim() || !Number.isFinite(amount) || amount <= 0) return
-    if (editing) {
-      dispatch({ type: 'UPDATE_TRANSACTION', tx: { ...editing, ...form, amount } })
-    } else {
-      dispatch({ type: 'ADD_TRANSACTION', tx: { id: uid(), ...form, amount } })
+    const entered = Number(form.amount)
+    if (!form.name.trim()) { setFormError(t(lang, 'completeRequiredFields')); return }
+    if (!Number.isFinite(entered) || entered <= 0) { setFormError(t(lang, 'enterValidAmount')); return }
+    setFormError('')
+    // The amount is entered in the display currency. Convert it to USD
+    // (the base currency) at the live rate right now, and store that
+    // rate with the record, so historical reports stay accurate.
+    const rate = openingRate
+    const amount = Math.round((currency === 'USD' ? entered : entered / rate) * 100) / 100
+    const tx: Transaction = {
+      id: editing ? editing.id : uid(),
+      name: form.name.trim(),
+      type: form.type,
+      amount,
+      category: form.category,
+      date: form.date,
+      month: state.month,
+      currency,
+      exchange_rate: rate,
+      payment_method: form.payment_method,
     }
+    dispatch({ type: editing ? 'UPDATE_TRANSACTION' : 'ADD_TRANSACTION', tx })
     setShowForm(false)
   }
 
@@ -78,6 +106,10 @@ export default function Transactions() {
 
       {showForm && (
         <form className="card form" onSubmit={submit}>
+          {formError && <p className="danger-text">{formError}</p>}
+          {currency !== 'USD' && (
+            <p className="muted">Amount entered in {currency} at the rate when this form opened: 1 USD = {openingRate} {currency}. Converted to USD on save.</p>
+          )}
           <label>{t(lang, 'description')}<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></label>
           <label>{t(lang, 'type')}
             <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as TransactionType })}>
@@ -85,10 +117,17 @@ export default function Transactions() {
               <option value="Expense">{t(lang, 'expenses')}</option>
             </select>
           </label>
-          <label>{t(lang, 'amount')}<input type="number" step="0.01" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required /></label>
+          <label>{t(lang, 'amount')} ({currency})<input type="number" step="0.01" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required /></label>
           <label>{t(lang, 'category')}
             <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
               {CATEGORIES.map((c) => <option key={c} value={c}>{c || t(lang, 'selectCategory')}</option>)}
+            </select>
+          </label>
+          <label>{t(lang, 'paymentMethod')}
+            <select value={form.payment_method} onChange={(e) => setForm({ ...form, payment_method: e.target.value as PaymentMethod })}>
+              <option value="Cash">Cash</option>
+              <option value="Card">Card</option>
+              <option value="Bank Transfer">Bank Transfer</option>
             </select>
           </label>
           <label>{t(lang, 'date')}<input value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
@@ -104,7 +143,7 @@ export default function Transactions() {
           <p className="muted">{t(lang, 'noTransactions')}</p>
         ) : (
           <table>
-            <thead><tr><th>{t(lang, 'date')}</th><th>{t(lang, 'description')}</th><th>{t(lang, 'category')}</th><th>{t(lang, 'type')}</th><th>{t(lang, 'amount')}</th><th></th></tr></thead>
+            <thead><tr><th>{t(lang, 'date')}</th><th>{t(lang, 'description')}</th><th>{t(lang, 'category')}</th><th>{t(lang, 'type')}</th><th>{t(lang, 'paymentMethod')}</th><th>{t(lang, 'amount')}</th><th></th></tr></thead>
             <tbody>
               {filtered.map((tx) => (
                 <tr key={tx.id}>
@@ -112,6 +151,7 @@ export default function Transactions() {
                   <td>{tx.name}</td>
                   <td>{tx.category || '—'}</td>
                   <td>{tx.type === 'Income' ? t(lang, 'income') : t(lang, 'expenses')}</td>
+                  <td>{tx.payment_method ?? '—'}</td>
                   <td>{formatMoney(tx.amount, currency)}</td>
                   <td>
                     <button className="small" onClick={() => openEdit(tx)}>{t(lang, 'edit')}</button>{' '}

@@ -1,6 +1,7 @@
 import { useStore } from '../state/store'
 import { t } from '../i18n/translations'
 import { formatMoney } from '../utils/format'
+import { inMonth, toUsdCents, fromUsdCents } from '../utils/calculations'
 
 export default function CategoryBudgets() {
   const { state } = useStore()
@@ -8,10 +9,11 @@ export default function CategoryBudgets() {
   const lang = state.settings.language
 
   const spentByCategory = new Map<string, number>()
-  for (const tx of state.transactions) {
+  for (const tx of inMonth(state.transactions, state.month)) {
     if (tx.type !== 'Expense') continue
-    spentByCategory.set(tx.category, (spentByCategory.get(tx.category) ?? 0) + tx.amount)
+    spentByCategory.set(tx.category, (spentByCategory.get(tx.category) ?? 0) + toUsdCents(tx.amount))
   }
+  for (const [k, v] of spentByCategory) spentByCategory.set(k, fromUsdCents(v))
 
   return (
     <div>

@@ -1,12 +1,35 @@
 export type TransactionType = 'Income' | 'Expense'
 
+export type PaymentMethod = 'Cash' | 'Card' | 'Bank Transfer'
+
 export interface Transaction {
   id: string
   name: string
   type: TransactionType
+  /** Amount stored in USD — the single base currency for the whole app. */
   amount: number
   category: string
-  date: string // day of month, e.g. "03"
+  date: string // day of month, e.g. "03"; full date is `${month}-${date}`
+  /** Budget month this transaction belongs to, e.g. "2026-11". */
+  month?: string
+  /** Currency the amount was entered in (USD for all demo rows). */
+  currency: CurrencyCode
+  /** Exchange rate (units of `currency` per 1 USD) at the time of entry. */
+  exchange_rate: number
+  payment_method: PaymentMethod
+}
+
+/** Demo comparison month for Analytics (clearly labelled demo in the UI). */
+export interface PreviousMonthTotals {
+  month: string
+  income: number
+  expenses: number
+}
+
+export const DEMO_PREVIOUS_MONTH: PreviousMonthTotals = {
+  month: '2026-10',
+  income: 3400,
+  expenses: 1985,
 }
 
 export interface CategoryBudget {

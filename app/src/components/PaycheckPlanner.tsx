@@ -1,13 +1,13 @@
 import { useStore } from '../state/store'
 import { t } from '../i18n/translations'
 import { formatMoney } from '../utils/format'
-import { totalIncome } from '../utils/calculations'
+import { inMonth, totalIncome } from '../utils/calculations'
 
 export default function PaycheckPlanner() {
   const { state } = useStore()
   const currency = state.settings.currency ?? 'USD'
   const lang = state.settings.language
-  const paycheck = totalIncome(state.transactions)
+  const paycheck = totalIncome(inMonth(state.transactions, state.month))
   // 50 / 20 / 20 / 10 split
   const parts = [
     { label: 'Needs (50%)', amount: paycheck * 0.5 },
@@ -29,6 +29,7 @@ export default function PaycheckPlanner() {
           </div>
         ))}
         <p className="muted">50 / 20 / 20 / 10 — needs, savings, debt, fun.</p>
+        <p className="muted">{t(lang, 'paycheckForecastNote')}</p>
       </div>
     </div>
   )

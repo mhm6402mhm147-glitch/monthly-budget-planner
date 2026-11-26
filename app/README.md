@@ -80,9 +80,32 @@ app/
       NetWorth.tsx         assets − liabilities
       MealGrocery.tsx      meal plan + grocery list
       Settings.tsx         language (one click), bill alert window,
-                           reset demo data, clear all
+                           reset demo data, clear all, Export CSV
+      Analytics.tsx        category breakdown, daily burn rate,
+                           month-over-month, projected spend, Export CSV
+    utils/exportCsv.ts     Pandas-ready CSV export
+    data/currencies.ts     15 currencies, live + fixed fallback rates
     styles.css             teal #0F4C5C / gold #E9C46A, responsive
 ```
+
+## Portfolio — BSDS, Virtual University
+
+**Built by Muhammad Hamza — BS Data Science, 1st Semester, Virtual University (VU), Pakistan.**
+
+This app is portfolio work for a BSDS degree: a complete budget
+planner that goes from a working app, to clean exportable data, to a
+Pandas analysis.
+
+- **What was built:** dashboard, transactions, budgets, bills, paycheck, subscriptions, debt payoff, savings goals, net worth, meal & grocery planning, plus an **Analytics tab** (category breakdown, daily burn rate, month-over-month, projected spend) and **CSV export** (Analytics → Export CSV, or Settings → Export CSV).
+- **Tech stack:** TypeScript + React 18 + Vite, Capacitor (Android/iOS) and Tauri (Windows/macOS/Linux) wrappers in the parent repo, live exchange rates from open.er-api.com (Frankfurter fallback, cached hourly, offline fallback), 15 currencies, 11 languages with RTL for Arabic/Urdu.
+- **Clean data schema:** every transaction stores `date, amount (USD base), currency, exchange_rate, category, payment_method`. Amounts entered in a non-USD currency are converted to USD at the live rate at entry time, and that rate is stored with the record — so historical reports stay accurate when rates move. The exported CSV has exactly these columns (`date, amount_usd, currency, exchange_rate, category, payment_method, type, description`) and loads straight into Pandas.
+- **Money in integer cents:** totals are summed in integer USD cents and converted back, so float errors can never creep into a total. The transaction editor captures the exchange rate when the form opens and keeps it while the form is open, so a background live-rate refresh cannot change a conversion mid-edit.
+- **Month picker:** a month picker in the top bar switches the Dashboard, Transactions, Analytics, Paycheck and budget views by month (demo data is for 2026-11; other months start empty).
+- **Bundled fonts:** Noto Sans woff files (regular, bold, Arabic, Devanagari, CJK) are bundled in `app/src/assets/fonts/` with their licence, so the app renders correctly offline in all 11 languages.
+- **Data science (`../data-science/`):** `analysis.py` / `analysis.ipynb` load the exported CSV and show category breakdown, daily burn, month-over-month, a z-score + IQR anomaly detector, and a next-month forecaster — clearly labelled as a Semester-1 starter model, not production ML.
+- **i18n:** all labels live in structured translation dictionaries in `src/i18n/translations.ts` — en.json-style keys, one dictionary per language (`en, fr, es, nl, de, it, pt, ar, zh, hi, ur`), with RTL layout for Arabic and Urdu. The catalogue was expanded with ChatGPT's extra strings (validation messages, rate status, paycheck wording, Analytics labels), so the app now has ~100 keys per language.
+- **Honest note on storage:** the web app stores data locally in the browser's localStorage (local-first). It does **not** use SQLite — SQLite / Drift is the native-mobile next step, not something already done.
+- **Future work:** a Flutter/Flet rewrite is an option (single codebase for Android, Windows, macOS, Linux), a local-first SQLite/Drift database using the same clean schema, and — by Semester 4 — a proper Expense Anomaly Detector and Next-Month Spending Forecaster built from several months of real exported data.
 
 ## How it connects to the wrappers
 

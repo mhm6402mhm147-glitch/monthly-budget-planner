@@ -3,7 +3,7 @@ import { useStore } from '../state/store'
 import { t } from '../i18n/translations'
 import { formatMoney, formatPercent } from '../utils/format'
 import {
-  expensesByCategory, netAmount, savingsRate, totalExpenses, totalIncome,
+  expensesByCategory, inMonth, netAmount, savingsRate, totalExpenses, totalIncome,
 } from '../utils/calculations'
 
 function BarChart({ income, expenses }: { income: number; expenses: number }) {
@@ -68,11 +68,12 @@ export default function Dashboard() {
   const { state } = useStore()
   const currency = state.settings.currency ?? 'USD'
   const lang = state.settings.language
-  const income = totalIncome(state.transactions)
-  const expenses = totalExpenses(state.transactions)
-  const net = netAmount(state.transactions)
-  const rate = savingsRate(state.transactions)
-  const byCategory = expensesByCategory(state.transactions)
+  const monthTx = inMonth(state.transactions, state.month)
+  const income = totalIncome(monthTx)
+  const expenses = totalExpenses(monthTx)
+  const net = netAmount(monthTx)
+  const rate = savingsRate(monthTx)
+  const byCategory = expensesByCategory(monthTx)
 
   return (
     <div>

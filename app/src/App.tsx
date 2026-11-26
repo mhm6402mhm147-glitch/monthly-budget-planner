@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useStore } from './state/store'
 import { RTL_LANGS, t } from './i18n/translations'
 import { useCurrency } from './hooks/useCurrency'
-import { netAmount } from './utils/calculations'
+import { inMonth, netAmount } from './utils/calculations'
 import Dashboard from './components/Dashboard'
 import Transactions from './components/Transactions'
 import CategoryBudgets from './components/CategoryBudgets'
@@ -13,13 +13,14 @@ import DebtPayoff from './components/DebtPayoff'
 import SavingsGoals from './components/SavingsGoals'
 import NetWorth from './components/NetWorth'
 import MealGrocery from './components/MealGrocery'
+import Analytics from './components/Analytics'
 import Settings from './components/Settings'
 
 export type Page =
   | 'dashboard' | 'transactions' | 'budgets' | 'bills' | 'paycheck'
-  | 'subscriptions' | 'debt' | 'savings' | 'networth' | 'meal' | 'settings' | 'remaining'
+  | 'subscriptions' | 'debt' | 'savings' | 'networth' | 'meal' | 'analytics' | 'settings' | 'remaining'
 
-const MORE_PAGES: Page[] = ['budgets', 'bills', 'paycheck', 'subscriptions', 'debt', 'savings', 'networth', 'meal']
+const MORE_PAGES: Page[] = ['budgets', 'bills', 'paycheck', 'subscriptions', 'debt', 'savings', 'networth', 'meal', 'analytics']
 
 const FOOTER_PAGES: { page: Page; icon: string }[] = [
   { page: 'dashboard', icon: '🏠' },
@@ -40,17 +41,19 @@ function pageLabel(lang: Parameters<typeof t>[0], page: Page): string {
     case 'savings': return t(lang, 'savingsGoals')
     case 'networth': return t(lang, 'netWorth')
     case 'meal': return t(lang, 'mealGrocery')
+    case 'analytics': return t(lang, 'analytics')
     case 'settings': return t(lang, 'settings')
     case 'remaining': return t(lang, 'remainingBudget')
   }
 }
 
 export default function App() {
-  const { state } = useStore()
+  const { state, dispatch } = useStore()
   const lang = state.settings.language
   const [page, setPage] = useState<Page>('dashboard')
   const [menuOpen, setMenuOpen] = useState(false)
-  const remaining = netAmount(state.transactions)
+  const monthTx = inMonth(state.transactions, state.month)
+  const remaining = netAmount(monthTx)
   const { format: fmt } = useCurrency()
 
   useEffect(() => {
@@ -72,6 +75,15 @@ export default function App() {
           <p className="tagline">{t(lang, 'tagline')}</p>
         </div>
         <div className="spacer" />
+        <label className="month-picker">
+          {t(lang, 'budgetMonth')}{' '}
+          <input
+            type="month"
+            value={state.month}
+            onChange={(e) => dispatch({ type: 'SET_MONTH', month: e.target.value })}
+            aria-label={t(lang, 'budgetMonth')}
+          />
+        </label>
         <div className="dropdown">
           <button onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen}>
             ☰ {t(lang, 'moreSections')} ▾
@@ -97,6 +109,7 @@ export default function App() {
         {page === 'savings' && <SavingsGoals />}
         {page === 'networth' && <NetWorth />}
         {page === 'meal' && <MealGrocery />}
+        {page === 'analytics' && <Analytics />}
         {page === 'settings' && <Settings />}
         {page === 'remaining' && (
           <div>
@@ -108,8 +121,8 @@ export default function App() {
               </div>
             </div>
             <div className="card">
-              <p>{t(lang, 'income')}: {fmt(state.transactions.filter((tx) => tx.type === 'Income').reduce((s, tx) => s + tx.amount, 0))}</p>
-              <p>{t(lang, 'expenses')}: {fmt(state.transactions.filter((tx) => tx.type === 'Expense').reduce((s, tx) => s + tx.amount, 0))}</p>
+              <p>{t(lang, 'income')}: {fmt(monthTx.filter((tx) => tx.type === 'Income').reduce((s, tx) => s + tx.amount, 0))}</p>
+              <p>{t(lang, 'expenses')}: {fmt(monthTx.filter((tx) => tx.type === 'Expense').reduce((s, tx) => s + tx.amount, 0))}</p>
               <p><strong>{t(lang, 'net')}: {fmt(remaining)}</strong></p>
             </div>
           </div>
