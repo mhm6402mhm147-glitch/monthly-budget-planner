@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Monthly Budget Planner</title>
+<style>
+:root{--teal:#0F4C5C;--teal2:#146B7A;--gold:#E9C46A;--gold2:#D4A93C;--mint:#EAF4F4;--bg:#F6F8F7;--card:#fff;--text:#1B2A2E;--muted:#6B7D82;--red:#C0392B;--green:#1E7A4C;--amber:#B7791F;--radius:16px;--shadow:0 6px 24px rgba(15,76,92,.10)}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);padding-bottom:92px}
+[dir="rtl"] body{font-family:Inter,system-ui,"Noto Naskh Arabic",Arial,sans-serif}
+header{position:sticky;top:0;z-index:20;background:var(--teal);color:#fff;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;box-shadow:0 2px 12px rgba(0,0,0,.18)}
+header h1{font-size:20px;margin:0;letter-spacing:.2px}
+header h1 span{color:var(--gold)}
+.top-actions{display:flex;gap:8px;align-items:center}
+.btn{background:var(--gold);color:#15313A;border:0;border-radius:999px;padding:10px 16px;font-weight:700;cursor:pointer;font-size:14px}
+.btn.secondary{background:#fff;color:var(--teal);border:1px solid #D8E3E6}
+.btn.ghost{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.55)}
+.btn.small{padding:7px 11px;font-size:13px}
+.btn.danger{background:#FDECEA;color:var(--red);border:1px solid #F5C6C0}
+.dropdown{position:relative}
+.menu{position:absolute;right:0;top:46px;background:#fff;color:var(--text);border-radius:14px;box-shadow:var(--shadow);min-width:260px;padding:8px;display:none;z-index:30}
+[dir="rtl"] .menu{right:auto;left:0}
+.menu.open{display:block}
+.menu button{display:flex;width:100%;text-align:left;background:none;border:0;padding:11px 12px;border-radius:10px;font-size:15px;cursor:pointer;color:var(--text)}
+.menu button:hover{background:var(--mint)}
+main{max-width:1020px;margin:0 auto;padding:18px 16px 24px}
+section.page{display:none}
+section.page.active{display:block;animation:fade .25s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+h2{font-size:26px;margin:6px 0 4px;color:var(--teal)}
+.sub{color:var(--muted);margin:0 0 16px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;margin-bottom:14px}
+.kpi .label{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.kpi .value{font-size:28px;font-weight:800;margin:6px 0 2px;color:var(--teal)}
+.kpi.gold .value{color:var(--gold2)}
+.kpi .note{font-size:13px;color:var(--muted)}
+.alert{border-radius:12px;padding:12px 14px;margin:8px 0;font-size:14px}
+.alert.red{background:#FDECEA;color:#7A1F16;border:1px solid #F5C6C0}
+.alert.amber{background:#FFF6DB;color:#6B4A00;border:1px solid #F0D48A}
+.alert.green{background:#E6F4EA;color:#14532D;border:1px solid #BFE3CB}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.bar{height:10px;background:#E6EEF0;border-radius:999px;overflow:hidden;margin:8px 0}
+.bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--teal),var(--gold));border-radius:999px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:10px 8px;border-bottom:1px solid #EDF1F2;text-align:left}
+th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+input,select,textarea{width:100%;padding:11px 12px;border:1px solid #D3DEE1;border-radius:10px;font:inherit;margin:4px 0 10px;background:#fff}
+label{font-size:13px;font-weight:700;color:var(--teal)}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+footer{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:1px solid #E2E8EA;display:grid;grid-template-columns:repeat(4,1fr);box-shadow:0 -4px 20px rgba(0,0,0,.08)}
+footer button{background:none;border:0;padding:9px 4px 10px;cursor:pointer;color:#7A8A8F;font:inherit}
+footer button.active{color:var(--teal)}
+footer button .ic{display:block;font-size:22px;line-height:1}
+footer button .lb{display:block;font-size:12px;font-weight:700;margin-top:3px}
+footer button .amt{display:block;font-size:11px;color:var(--gold2);font-weight:800}
+.lang-grid{display:flex;flex-wrap:wrap;gap:8px}
+.lang-grid button{padding:10px 14px;border-radius:999px;border:1px solid #D3DEE1;background:#fff;cursor:pointer;font:inherit;font-weight:700}
+.lang-grid button.active{background:var(--teal);color:#fff;border-color:var(--teal)}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:800}
+.pill.paid{background:#E6F4EA;color:#14532D}.pill.due{background:#FDECEA;color:#7A1F16}.pill.soon{background:#FFF6DB;color:#6B4A00}
+canvas{max-width:100%;height:auto}
+@media(max-width:760px){.grid{grid-template-columns:1fr 1fr}.row{grid-template-columns:1fr}.form-grid{grid-template-columns:1fr}h2{font-size:22px}header h1{font-size:17px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>💰 <span data-i18n="appTitle">Monthly Budget Planner</span></h1>
+  <div class="top-actions">
+    <div class="dropdown">
+      <button class="btn ghost" id="moreBtn" onclick="toggleMenu(event)" data-i18n="moreSections">More sections ▾</button>
+      <div class="menu" id="moreMenu"></div>
+    </div>
+  </div>
+</header>
+<main>
+  <!-- DASHBOARD -->
+  <section class="page active" id="page-dashboard">
+    <h2 data-i18n="dashboard">Dashboard</h2>
+    <p class="sub" data-i18n="dashboardSub">Your money at a glance — November 2026 demo month.</p>
+    <div id="alerts"></div>
+    <div class="grid">
+      <div class="card kpi"><div class="label" data-i18n="income">Income</div><div class="value" id="kpiIncome">$3,550</div><div class="note" data-i18n="thisMonth">This month</div></div>
+      <div class="card kpi"><div class="label" data-i18n="expenses">Expenses</div><div class="value" id="kpiExpenses">$2,131</div><div class="note" data-i18n="thisMonth">This month</div></div>
+      <div class="card kpi gold"><div class="label" data-i18n="net">Net</div><div class="value" id="kpiNet">$1,419</div><div class="note"><span data-i18n="savingsRate">Savings rate</span>: <b id="kpiRate">39.97%</b></div></div>
+      <div class="card kpi"><div class="label" data-i18n="netWorth">Net Worth</div><div class="value" id="kpiNetWorth">$58,370</div><div class="note" data-i18n="assetsMinusDebts">Assets minus debts</div></div>
+    </div>
+    <div class="row">
+      <div class="card"><h3 data-i18n="cashFlow">Cash flow</h3><canvas id="barChart" width="420" height="220"></canvas><p class="note" style="color:var(--muted)"><span data-i18n="income">Income</span> $3,550 · <span data-i18n="expenses">Expenses</span> $2,131 · <span data-i18n="net">Net</span> $1,419</p></div>
+      <div class="card"><h3 data-i18n="spendingByCategory">Spending by category</h3><canvas id="donutChart" width="420" height="220"></canvas><div id="donutLegend" style="font-size:13px"></div></div>
+    </div>
+    <div class="row">
+      <div class="card"><h3 data-i18n="savingsGoals">Savings Goals</h3><div id="dashSavings"></div></div>
+      <div class="card"><h3 data-i18n="debtPayoff">Debt Payoff</h3><div id="dashDebt"></div><p style="color:var(--muted);font-size:14px"><span data-i18n="debtRemaining">Debt remaining</span>: <b>$13,500</b></p></div>
+    </div>
+  </section>
+
+  <!-- TRANSACTIONS -->
+  <section class="page" id="page-transactions">
+    <h2 data-i18n="transactions">Transactions</h2>
+    <p class="sub" data-i18n="transactionsSub">Add, edit, delete, search and filter every transaction.</p>
+    <div class="card">
+      <div class="form-grid">
+        <div><label data-i18n="search">Search</label><input id="searchBox" placeholder="Search transactions…" oninput="renderTransactions()"></div>
+        <div><label data-i18n="type">Type</label><select id="typeFilter" onchange="renderTransactions()"><option value="all" data-i18n="all">All</option><option value="income" data-i18n="income">Income</option><option value="expense" data-i18n="expenses">Expenses</option></select></div>
+        <div><label data-i18n="category">Category</label><select id="catFilter" onchange="renderTransactions()"><option value="all" data-i18n="all">All</option></select></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3 data-i18n="addTransaction">Add transaction</h3>
+      <div class="form-grid">
+        <div><label data-i18n="description">Description</label><input id="fDesc" placeholder="e.g. Salary"></div>
+        <div><label data-i18n="amount">Amount ($)</label><input id="fAmount" type="number" min="0" step="0.01" placeholder="0.00"></div>
+        <div><label data-i18n="type">Type</label><select id="fType"><option value="income" data-i18n="income">Income</option><option value="expense" data-i18n="expenses">Expenses</option></select></div>
+        <div><label data-i18n="category">Category</label><input id="fCat" placeholder="e.g. Housing"></div>
+        <div><label data-i18n="date">Date</label><input id="fDate" type="date" value="2026-11-27"></div>
+      </div>
+      <button class="btn" onclick="addTransaction()" data-i18n="addTransaction">Add transaction</button>
+      <button class="btn secondary" onclick="resetDemo()" data-i18n="resetDemo">Reset demo data</button>
+    </div>
+    <div class="card"><table><thead><tr><th data-i18n="date">Date</th><th data-i18n="description">Description</th><th data-i18n="category">Category</th><th data-i18n="type">Type</th><th data-i18n="amount">Amount</th><th></th></tr></thead><tbody id="txBody"></tbody></table></div>
+  </section>
+
+  <!-- CATEGORY BUDGETS -->
+  <section class="page" id="page-budgets">
+    <h2 data-i18n="categoryBudgets">Category Budgets</h2>
+    <p class="sub" data-i18n="budgetsSub">Set a limit for each category and track spending against it.</p>
+    <div class="card" id="budgetList"></div>
+  </section>
+
+  <!-- BILLS -->
+  <section class="page" id="page-bills">
+    <h2 data-i18n="billsTracker">Bills Tracker</h2>
+    <p class="sub" data-i18n="billsSub">Never miss a bill — overdue and upcoming bills are highlighted.</p>
+    <div id="billAlerts"></div>
+    <div class="card"><table><thead><tr><th data-i18n="description">Description</th><th data-i18n="amount">Amount</th><th data-i18n="date">Date</th><th>Status</th></tr></thead><tbody id="billBody"></tbody></table></div>
+  </section>
+
+  <!-- PAYCHECK -->
+  <section class="page" id="page-paycheck">
+    <h2 data-i18n="paycheckPlanner">Paycheck Planner</h2>
+    <p class="sub" data-i18n="paycheckSub">Split your $3,550 paycheck with the 50 / 20 / 20 / 10 rule.</p>
+    <div class="card" id="paycheckList"></div>
+  </section>
+
+  <!-- SUBSCRIPTIONS -->
+  <section class="page" id="page-subscriptions">
+    <h2 data-i18n="subscriptions">Subscriptions</h2>
+    <p class="sub"><span data-i18n="totalPerMonth">Total per month</span>: <b>$319.27</b> · <span data-i18n="perYear">per year</span> <b>$3,831.24</b></p>
+    <div class="card"><table><thead><tr><th data-i18n="description">Description</th><th data-i18n="amount">Amount</th><th data-i18n="category">Category</th></tr></thead><tbody id="subBody"></tbody></table></div>
+  </section>
+
+  <!-- DEBT -->
+  <section class="page" id="page-debt">
+    <h2 data-i18n="debtPayoff">Debt Payoff</h2>
+    <p class="sub"><span data-i18n="debtRemaining">Debt remaining</span>: <b>$13,500</b> · <span data-i18n="totalOriginal">Original total</span> $21,000</p>
+    <div class="card" id="debtList"></div>
+  </section>
+
+  <!-- SAVINGS -->
+  <section class="page" id="page-savings">
+    <h2 data-i18n="savingsGoals">Savings Goals</h2>
+    <p class="sub"><span data-i18n="savedSoFar">Saved so far</span>: <b>$2,770</b> <span data-i18n="of">of</span> <b>$9,000</b></p>
+    <div class="card" id="savingsList"></div>
+    <div class="card"><h3>52-Week Challenge — $1,378</h3><p style="color:var(--muted)">Save $1 in week 1, $2 in week 2 … $52 in week 52. Total: $1,378.</p><div class="bar"><i style="width:38%"></i></div><p><b>Week 20 / 52</b> · Saved $210 · Remaining $1,168</p></div>
+  </section>
+
+  <!-- NET WORTH -->
+  <section class="page" id="page-networth">
+    <h2 data-i18n="netWorth">Net Worth</h2>
+    <p class="sub"><span data-i18n="assetsMinusDebts">Assets minus debts</span>: <b>$58,370</b></p>
+    <div class="card" id="netWorthList"></div>
+  </section>
+
+  <!-- MEAL -->
+  <section class="page" id="page-meal">
+    <h2 data-i18n="mealGrocery">Meal &amp; Grocery</h2>
+    <p class="sub"><span data-i18n="groceryBudget">Grocery budget</span>: $500 · <span data-i18n="spent">Spent</span>: $425.50 · <span data-i18n="remaining">Remaining</span>: $74.50</p>
+    <div class="card"><h3 data-i18n="weeklyPlan">Weekly meal plan</h3><ul><li>Mon — Pasta &amp; salad — $18.40</li><li>Tue — Chicken &amp; rice — $22.10</li><li>Wed — Soup &amp; bread — $14.00</li><li>Thu — Fish &amp; vegetables — $24.60</li><li>Fri — Tacos — $22.00</li></ul><p><b data-i18n="estimatedTotal">Estimated total</b>: $101.10</p></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="page" id="page-settings">
+    <h2 data-i18n="settings">Settings</h2>
+    <p class="sub" data-i18n="settingsSub">Language, alerts and demo data — all in one place.</p>
+    <div class="card">
+      <h3 data-i18n="language">Language</h3>
+      <p style="color:var(--muted)" data-i18n="languageHint">Tap a language once — the whole app changes instantly.</p>
+      <div class="lang-grid" id="langGrid"></div>
+    </div>
+    <div class="card">
+      <h3 data-i18n="billAlerts">Bill alerts</h3>
+      <label data-i18n="billAlertWindow">Bill alert window (days ahead)</label>
+      <select id="alertWindow" onchange="saveAlertWindow()"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option></select>
+      <p style="color:var(--muted)" data-i18n="alertHint">Bills due within this window are shown as upcoming.</p>
+    </div>
+    <div class="card">
+      <h3 data-i18n="demoData">Demo data</h3>
+      <p style="color:var(--muted)" data-i18n="demoHint">Restore the original demo month: Income $3,550, Expenses $2,131, Net $1,419.</p>
+      <button class="btn" onclick="resetDemo()" data-i18n="resetDemo">Reset demo data</button>
+      <button class="btn danger" onclick="clearAll()" data-i18n="clearAll">Clear all data</button>
+    </div>
+  </section>
+
+  <!-- REMAINING -->
+  <section class="page" id="page-remaining">
+    <h2 data-i18n="remainingBudget">Remaining Budget</h2>
+    <p class="sub" data-i18n="remainingSub">What is left after all expenses this month.</p>
+    <div class="card kpi gold"><div class="label" data-i18n="remainingBudget">Remaining Budget</div><div class="value" id="remainingBig">$1,419</div><div class="note"><span data-i18n="income">Income</span> $3,550 − <span data-i18n="expenses">Expenses</span> $2,131 = $1,419 (<span data-i18n="savingsRate">Savings rate</span> 39.97%)</div></div>
+    <div class="card" id="remainingList"></div>
+  </section>
+</main>
+
+<footer>
+  <button class="active" data-nav="dashboard" onclick="showPage('dashboard',this)"><span class="ic">⌂</span><span class="lb" data-i18n="dashboard">Dashboard</span></button>
+  <button data-nav="transactions" onclick="showPage('transactions',this)"><span class="ic">⇄</span><span class="lb" data-i18n="transactions">Transactions</span></button>
+  <button data-nav="settings" onclick="showPage('settings',this)"><span class="ic">⚙</span><span class="lb" data-i18n="settings">Settings</span></button>
+  <button data-nav="remaining" onclick="showPage('remaining',this)"><span class="ic">◐</span><span class="lb" data-i18n="remainingBudget">Remaining Budget</span><span class="amt" id="footerRemaining">$1,419 left</span></button>
+</footer>
+<script>
+const I18N={
+en:{appTitle:"Monthly Budget Planner",moreSections:"More sections",dashboard:"Dashboard",dashboardSub:"Your money at a glance — November 2026 demo month.",income:"Income",expenses:"Expenses",net:"Net",savingsRate:"Savings rate",thisMonth:"This month",netWorth:"Net Worth",assetsMinusDebts:"Assets minus debts",cashFlow:"Cash flow",spendingByCategory:"Spending by category",savingsGoals:"Savings Goals",debtPayoff:"Debt Payoff",debtRemaining:"Debt remaining",transactions:"Transactions",transactionsSub:"Add, edit, delete, search and filter every transaction.",search:"Search",type:"Type",all:"All",category:"Category",addTransaction:"Add transaction",description:"Description",amount:"Amount",date:"Date",edit:"Edit",delete:"Delete",categoryBudgets:"Category Budgets",budgetsSub:"Set a limit for each category and track spending against it.",billsTracker:"Bills Tracker",billsSub:"Never miss a bill — overdue and upcoming bills are highlighted.",paycheckPlanner:"Paycheck Planner",paycheckSub:"Split your $3,550 paycheck with the 50 / 20 / 20 / 10 rule.",subscriptions:"Subscriptions",totalPerMonth:"Total per month",perYear:"per year",totalOriginal:"Original total",savedSoFar:"Saved so far",of:"of",mealGrocery:"Meal & Grocery",groceryBudget:"Grocery budget",spent:"Spent",remaining:"Remaining",weeklyPlan:"Weekly meal plan",estimatedTotal:"Estimated total",settings:"Settings",settingsSub:"Language, alerts and demo data — all in one place.",language:"Language",languageHint:"Tap a language once — the whole app changes instantly.",billAlerts:"Bill alerts",billAlertWindow:"Bill alert window (days ahead)",alertHint:"Bills due within this window are shown as upcoming.",demoData:"Demo data",demoHint:"Restore the original demo month: Income $3,550, Expenses $2,131, Net $1,419.",resetDemo:"Reset demo data",clearAll:"Clear all data",remainingBudget:"Remaining Budget",remainingSub:"What is left after all expenses this month.",paid:"Paid",overdue:"Overdue",upcoming:"Upcoming"},
+fr:{appTitle:"Planificateur de budget mensuel",moreSections:"Plus de sections",dashboard:"Tableau de bord",dashboardSub:"Votre argent en un coup d'œil — mois de démonstration, novembre 2026.",income:"Revenus",expenses:"Dépenses",net:"Net",savingsRate:"Taux d'épargne",thisMonth:"Ce mois-ci",netWorth:"Valeur nette",assetsMinusDebts:"Actifs moins dettes",cashFlow:"Flux de trésorerie",spendingByCategory:"Dépenses par catégorie",savingsGoals:"Objectifs d'épargne",debtPayoff:"Remboursement des dettes",debtRemaining:"Dette restante",transactions:"Transactions",transactionsSub:"Ajoutez, modifiez, supprimez, recherchez et filtrez chaque transaction.",search:"Rechercher",type:"Type",all:"Tout",category:"Catégorie",addTransaction:"Ajouter une transaction",description:"Description",amount:"Montant",date:"Date",edit:"Modifier",delete:"Supprimer",categoryBudgets:"Budgets par catégorie",budgetsSub:"Fixez une limite pour chaque catégorie et suivez vos dépenses.",billsTracker:"Suivi des factures",billsSub:"Ne manquez jamais une facture — les factures en retard et à venir sont mises en évidence.",paycheckPlanner:"Planificateur de paie",paycheckSub:"Répartissez votre paie de 3 550 $ selon la règle 50 / 20 / 20 / 10.",subscriptions:"Abonnements",totalPerMonth:"Total par mois",perYear:"par an",totalOriginal:"Total d'origine",savedSoFar:"Épargné jusqu'à présent",of:"sur",mealGrocery:"Repas et épicerie",groceryBudget:"Budget épicerie",spent:"Dépensé",remaining:"Restant",weeklyPlan:"Plan de repas hebdomadaire",estimatedTotal:"Total estimé",settings:"Paramètres",settingsSub:"Langue, alertes et données de démonstration — tout au même endroit.",language:"Langue",languageHint:"Touchez une langue une fois — toute l'application change instantanément.",billAlerts:"Alertes de factures",billAlertWindow:"Fenêtre d'alerte de facture (jours à l'avance)",alertHint:"Les factures dues dans cette fenêtre sont affichées comme à venir.",demoData:"Données de démonstration",demoHint:"Restaurez le mois de démonstration d'origine : revenus 3 550 $, dépenses 2 131 $, net 1 419 $.",resetDemo:"Réinitialiser les données de démonstration",clearAll:"Tout effacer",remainingBudget:"Budget restant",remainingSub:"Ce qui reste après toutes les dépenses de ce mois.",paid:"Payée",overdue:"En retard",upcoming:"À venir"},
+es:{appTitle:"Planificador de presupuesto mensual",moreSections:"Más secciones",dashboard:"Panel",dashboardSub:"Tu dinero de un vistazo — mes de demostración, noviembre de 2026.",income:"Ingresos",expenses:"Gastos",net:"Neto",savingsRate:"Tasa de ahorro",thisMonth:"Este mes",netWorth:"Patrimonio neto",assetsMinusDebts:"Activos menos deudas",cashFlow:"Flujo de caja",spendingByCategory:"Gastos por categoría",savingsGoals:"Metas de ahorro",debtPayoff:"Pago de deudas",debtRemaining:"Deuda restante",transactions:"Transacciones",transactionsSub:"Añade, edita, elimina, busca y filtra cada transacción.",search:"Buscar",type:"Tipo",all:"Todo",category:"Categoría",addTransaction:"Añadir transacción",description:"Descripción",amount:"Cantidad",date:"Fecha",edit:"Editar",delete:"Eliminar",categoryBudgets:"Presupuestos por categoría",budgetsSub:"Establece un límite para cada categoría y sigue tus gastos.",billsTracker:"Seguimiento de facturas",billsSub:"Nunca pierdas una factura: las vencidas y próximas se destacan.",paycheckPlanner:"Planificador de nómina",paycheckSub:"Divide tu nómina de $3,550 con la regla 50 / 20 / 20 / 10.",subscriptions:"Suscripciones",totalPerMonth:"Total por mes",perYear:"por año",totalOriginal:"Total original",savedSoFar:"Ahorrado hasta ahora",of:"de",mealGrocery:"Comidas y compras",groceryBudget:"Presupuesto de compras",spent:"Gastado",remaining:"Restante",weeklyPlan:"Plan de comidas semanal",estimatedTotal:"Total estimado",settings:"Ajustes",settingsSub:"Idioma, alertas y datos de demostración, todo en un lugar.",language:"Idioma",languageHint:"Toca un idioma una vez: toda la aplicación cambia al instante.",billAlerts:"Alertas de facturas",billAlertWindow:"Ventana de alerta de facturas (días antes)",alertHint:"Las facturas que vencen en esta ventana se muestran como próximas.",demoData:"Datos de demostración",demoHint:"Restaura el mes de demostración original: ingresos $3,550, gastos $2,131, neto $1,419.",resetDemo:"Restablecer datos de demostración",clearAll:"Borrar todos los datos",remainingBudget:"Presupuesto restante",remainingSub:"Lo que queda después de todos los gastos de este mes.",paid:"Pagada",overdue:"Vencida",upcoming:"Próxima"},
+nl:{appTitle:"Maandelijkse budgetplanner",moreSections:"Meer secties",dashboard:"Dashboard",dashboardSub:"Je geld in één oogopslag — demomaand november 2026.",income:"Inkomsten",expenses:"Uitgaven",net:"Netto",savingsRate:"Spaarpercentage",thisMonth:"Deze maand",netWorth:"Netto waarde",assetsMinusDebts:"Activa min schulden",cashFlow:"Kasstroom",spendingByCategory:"Uitgaven per categorie",savingsGoals:"Spaardoelen",debtPayoff:"Schulden aflossen",debtRemaining:"Resterende schuld",transactions:"Transacties",transactionsSub:"Voeg elke transactie toe, bewerk, verwijder, zoek en filter.",search:"Zoeken",type:"Type",all:"Alles",category:"Categorie",addTransaction:"Transactie toevoegen",description:"Beschrijving",amount:"Bedrag",date:"Datum",edit:"Bewerken",delete:"Verwijderen",categoryBudgets:"Budgetten per categorie",budgetsSub:"Stel een limiet in voor elke categorie en volg je uitgaven.",billsTracker:"Rekeningenoverzicht",billsSub:"Mis nooit een rekening — achterstallige en komende rekeningen worden gemarkeerd.",paycheckPlanner:"Salarisplanner",paycheckSub:"Verdeel je salaris van $3.550 volgens de regel 50 / 20 / 20 / 10.",subscriptions:"Abonnementen",totalPerMonth:"Totaal per maand",perYear:"per jaar",totalOriginal:"Oorspronkelijk totaal",savedSoFar:"Tot nu toe gespaard",of:"van",mealGrocery:"Maaltijden en boodschappen",groceryBudget:"Boodschappenbudget",spent:"Uitgegeven",remaining:"Over",weeklyPlan:"Wekelijks maaltijdplan",estimatedTotal:"Geschat totaal",settings:"Instellingen",settingsSub:"Taal, meldingen en demogegevens — allemaal op één plek.",language:"Taal",languageHint:"Tik één keer op een taal — de hele app verandert direct.",billAlerts:"Rekeningenmeldingen",billAlertWindow:"Waarschuwingsvenster voor rekeningen (dagen vooraf)",alertHint:"Rekeningen die binnen dit venster vervallen, worden als komend weergegeven.",demoData:"Demogegevens",demoHint:"Herstel de oorspronkelijke demomaand: inkomsten $3.550, uitgaven $2.131, netto $1.419.",resetDemo:"Demogegevens herstellen",clearAll:"Alle gegevens wissen",remainingBudget:"Resterend budget",remainingSub:"Wat er overblijft na alle uitgaven van deze maand.",paid:"Betaald",overdue:"Achterstallig",upcoming:"Komend"},
+de:{appTitle:"Monatlicher Budgetplaner",moreSections:"Weitere Bereiche",dashboard:"Dashboard",dashboardSub:"Ihr Geld auf einen Blick — Demomonat November 2026.",income:"Einnahmen",expenses:"Ausgaben",net:"Netto",savingsRate:"Sparquote",thisMonth:"Diesen Monat",netWorth:"Nettovermögen",assetsMinusDebts:"Vermögen minus Schulden",cashFlow:"Cashflow",spendingByCategory:"Ausgaben nach Kategorie",savingsGoals:"Sparziele",debtPayoff:"Schuldenabbau",debtRemaining:"Restschuld",transactions:"Transaktionen",transactionsSub:"Jede Transaktion hinzufügen, bearbeiten, löschen, suchen und filtern.",search:"Suchen",type:"Typ",all:"Alle",category:"Kategorie",addTransaction:"Transaktion hinzufügen",description:"Beschreibung",amount:"Betrag",date:"Datum",edit:"Bearbeiten",delete:"Löschen",categoryBudgets:"Budgets nach Kategorie",budgetsSub:"Legen Sie ein Limit für jede Kategorie fest und verfolgen Sie Ihre Ausgaben.",billsTracker:"Rechnungsverfolgung",billsSub:"Verpassen Sie keine Rechnung — überfällige und anstehende Rechnungen werden hervorgehoben.",paycheckPlanner:"Gehaltsplaner",paycheckSub:"Teilen Sie Ihr Gehalt von 3.550 $ nach der Regel 50 / 20 / 20 / 10 auf.",subscriptions:"Abonnements",totalPerMonth:"Gesamt pro Monat",perYear:"pro Jahr",totalOriginal:"Ursprüngliche Summe",savedSoFar:"Bisher gespart",of:"von",mealGrocery:"Essen und Einkaufen",groceryBudget:"Lebensmittelbudget",spent:"Ausgegeben",remaining:"Übrig",weeklyPlan:"Wöchentlicher Essensplan",estimatedTotal:"Geschätzte Summe",settings:"Einstellungen",settingsSub:"Sprache, Benachrichtigungen und Demodaten — alles an einem Ort.",language:"Sprache",languageHint:"Tippen Sie einmal auf eine Sprache — die ganze App wechselt sofort.",billAlerts:"Rechnungsbenachrichtigungen",billAlertWindow:"Benachrichtigungsfenster für Rechnungen (Tage im Voraus)",alertHint:"Rechnungen, die in diesem Zeitraum fällig sind, werden als anstehend angezeigt.",demoData:"Demodaten",demoHint:"Stellen Sie den ursprünglichen Demomonat wieder her: Einnahmen 3.550 $, Ausgaben 2.131 $, Netto 1.419 $.",resetDemo:"Demodaten zurücksetzen",clearAll:"Alle Daten löschen",remainingBudget:"Verbleibendes Budget",remainingSub:"Was nach allen Ausgaben dieses Monats übrig bleibt.",paid:"Bezahlt",overdue:"Überfällig",upcoming:"Anstehend"},
+it:{appTitle:"Pianificatore di budget mensile",moreSections:"Altre sezioni",dashboard:"Dashboard",dashboardSub:"I tuoi soldi a colpo d'occhio — mese dimostrativo, novembre 2026.",income:"Entrate",expenses:"Spese",net:"Netto",savingsRate:"Tasso di risparmio",thisMonth:"Questo mese",netWorth:"Patrimonio netto",assetsMinusDebts:"Attività meno debiti",cashFlow:"Flusso di cassa",spendingByCategory:"Spese per categoria",savingsGoals:"Obiettivi di risparmio",debtPayoff:"Rimborso dei debiti",debtRemaining:"Debito residuo",transactions:"Transazioni",transactionsSub:"Aggiungi, modifica, elimina, cerca e filtra ogni transazione.",search:"Cerca",type:"Tipo",all:"Tutti",category:"Categoria",addTransaction:"Aggiungi transazione",description:"Descrizione",amount:"Importo",date:"Data",edit:"Modifica",delete:"Elimina",categoryBudgets:"Budget per categoria",budgetsSub:"Imposta un limite per ogni categoria e tieni traccia delle spese.",billsTracker:"Monitoraggio bollette",billsSub:"Non perdere mai una bolletta: quelle scadute e in arrivo sono evidenziate.",paycheckPlanner:"Pianificatore stipendio",paycheckSub:"Dividi il tuo stipendio di $3.550 con la regola 50 / 20 / 20 / 10.",subscriptions:"Abbonamenti",totalPerMonth:"Totale al mese",perYear:"all'anno",totalOriginal:"Totale originale",savedSoFar:"Risparmiato finora",of:"di",mealGrocery:"Pasti e spesa",groceryBudget:"Budget spesa",spent:"Speso",remaining:"Rimanente",weeklyPlan:"Piano pasti settimanale",estimatedTotal:"Totale stimato",settings:"Impostazioni",settingsSub:"Lingua, avvisi e dati dimostrativi — tutto in un unico posto.",language:"Lingua",languageHint:"Tocca una lingua una volta: l'intera app cambia istantaneamente.",billAlerts:"Avvisi bollette",billAlertWindow:"Finestra di avviso bollette (giorni prima)",alertHint:"Le bollette in scadenza in questa finestra sono mostrate come in arrivo.",demoData:"Dati dimostrativi",demoHint:"Ripristina il mese dimostrativo originale: entrate $3.550, spese $2.131, netto $1.419.",resetDemo:"Ripristina dati dimostrativi",clearAll:"Cancella tutti i dati",remainingBudget:"Budget rimanente",remainingSub:"Ciò che resta dopo tutte le spese di questo mese.",paid:"Pagata",overdue:"Scaduta",upcoming:"In arrivo"},
+pt:{appTitle:"Planejador de orçamento mensal",moreSections:"Mais seções",dashboard:"Painel",dashboardSub:"Seu dinheiro em um relance — mês de demonstração, novembro de 2026.",income:"Receitas",expenses:"Despesas",net:"Líquido",savingsRate:"Taxa de poupança",thisMonth:"Este mês",netWorth:"Patrimônio líquido",assetsMinusDebts:"Ativos menos dívidas",cashFlow:"Fluxo de caixa",spendingByCategory:"Gastos por categoria",savingsGoals:"Metas de poupança",debtPayoff:"Pagamento de dívidas",debtRemaining:"Dívida restante",transactions:"Transações",transactionsSub:"Adicione, edite, exclua, pesquise e filtre cada transação.",search:"Pesquisar",type:"Tipo",all:"Tudo",category:"Categoria",addTransaction:"Adicionar transação",description:"Descrição",amount:"Valor",date:"Data",edit:"Editar",delete:"Excluir",categoryBudgets:"Orçamentos por categoria",budgetsSub:"Defina um limite para cada categoria e acompanhe seus gastos.",billsTracker:"Acompanhamento de contas",billsSub:"Nunca perca uma conta — as vencidas e próximas são destacadas.",paycheckPlanner:"Planejador de salário",paycheckSub:"Divida seu salário de $3.550 com a regra 50 / 20 / 20 / 10.",subscriptions:"Assinaturas",totalPerMonth:"Total por mês",perYear:"por ano",totalOriginal:"Total original",savedSoFar:"Poupado até agora",of:"de",mealGrocery:"Refeições e compras",groceryBudget:"Orçamento de compras",spent:"Gasto",remaining:"Restante",weeklyPlan:"Plano de refeições semanal",estimatedTotal:"Total estimado",settings:"Configurações",settingsSub:"Idioma, alertas e dados de demonstração — tudo em um só lugar.",language:"Idioma",languageHint:"Toque em um idioma uma vez — todo o aplicativo muda instantaneamente.",billAlerts:"Alertas de contas",billAlertWindow:"Janela de alerta de contas (dias antes)",alertHint:"Contas que vencem nesta janela são mostradas como próximas.",demoData:"Dados de demonstração",demoHint:"Restaure o mês de demonstração original: receitas $3.550, despesas $2.131, líquido $1.419.",resetDemo:"Redefinir dados de demonstração",clearAll:"Apagar todos os dados",remainingBudget:"Orçamento restante",remainingSub:"O que resta após todas as despesas deste mês.",paid:"Paga",overdue:"Vencida",upcoming:"Próxima"},
+ar:{appTitle:"مخطط الميزانية الشهرية",moreSections:"أقسام أخرى",dashboard:"لوحة التحكم",dashboardSub:"أموالك في لمحة — شهر العرض التوضيحي، نوفمبر 2026.",income:"الدخل",expenses:"المصروفات",net:"الصافي",savingsRate:"معدل الادخار",thisMonth:"هذا الشهر",netWorth:"صافي الثروة",assetsMinusDebts:"الأصول ناقص الديون",cashFlow:"التدفق النقدي",spendingByCategory:"الإنفاق حسب الفئة",savingsGoals:"أهداف الادخار",debtPayoff:"سداد الديون",debtRemaining:"الدين المتبقي",transactions:"المعاملات",transactionsSub:"أضف وعدّل واحذف وابحث وصفِّ كل معاملة.",search:"بحث",type:"النوع",all:"الكل",category:"الفئة",addTransaction:"إضافة معاملة",description:"الوصف",amount:"المبلغ",date:"التاريخ",edit:"تعديل",delete:"حذف",categoryBudgets:"ميزانيات الفئات",budgetsSub:"حدد حدًا لكل فئة وتتبع الإنفاق مقابلها.",billsTracker:"متتبع الفواتير",billsSub:"لا تفوت أي فاتورة — يتم تمييز الفواتير المتأخرة والقادمة.",paycheckPlanner:"مخطط الراتب",paycheckSub:"قسّم راتبك البالغ 3,550 دولارًا وفق قاعدة 50 / 20 / 20 / 10.",subscriptions:"الاشتراكات",totalPerMonth:"الإجمالي شهريًا",perYear:"سنويًا",totalOriginal:"الإجمالي الأصلي",savedSoFar:"تم ادخاره حتى الآن",of:"من",mealGrocery:"الوجبات والبقالة",groceryBudget:"ميزانية البقالة",spent:"تم إنفاقه",remaining:"المتبقي",weeklyPlan:"خطة الوجبات الأسبوعية",estimatedTotal:"الإجمالي التقديري",settings:"الإعدادات",settingsSub:"اللغة والتنبيهات والبيانات التوضيحية — كلها في مكان واحد.",language:"اللغة",languageHint:"انقر على لغة مرة واحدة — يتغير التطبيق بالكامل فورًا.",billAlerts:"تنبيهات الفواتير",billAlertWindow:"نافذة تنبيه الفواتير (أيام مسبقًا)",alertHint:"تظهر الفواتير المستحقة خلال هذه النافذة كقادمة.",demoData:"بيانات تجريبية",demoHint:"استعد شهر العرض الأصلي: الدخل 3,550 دولارًا، المصروفات 2,131 دولارًا، الصافي 1,419 دولارًا.",resetDemo:"إعادة تعيين البيانات التجريبية",clearAll:"مسح جميع البيانات",remainingBudget:"الميزانية المتبقية",remainingSub:"ما تبقى بعد جميع مصروفات هذا الشهر.",paid:"مدفوعة",overdue:"متأخرة",upcoming:"قادمة"},
+zh:{appTitle:"月度预算规划器",moreSections:"更多栏目",dashboard:"仪表盘",dashboardSub:"一眼看清您的资金——2026年11月演示月。",income:"收入",expenses:"支出",net:"净额",savingsRate:"储蓄率",thisMonth:"本月",netWorth:"净资产",assetsMinusDebts:"资产减去负债",cashFlow:"现金流",spendingByCategory:"按类别支出",savingsGoals:"储蓄目标",debtPayoff:"还清债务",debtRemaining:"剩余债务",transactions:"交易",transactionsSub:"添加、编辑、删除、搜索和筛选每笔交易。",search:"搜索",type:"类型",all:"全部",category:"类别",addTransaction:"添加交易",description:"描述",amount:"金额",date:"日期",edit:"编辑",delete:"删除",categoryBudgets:"类别预算",budgetsSub:"为每个类别设定限额并跟踪支出。",billsTracker:"账单跟踪",billsSub:"绝不错过账单——逾期和即将到期的账单都会突出显示。",paycheckPlanner:"工资规划器",paycheckSub:"按 50 / 20 / 20 / 10 规则分配您 3,550 美元的工资。",subscriptions:"订阅",totalPerMonth:"每月总计",perYear:"每年",totalOriginal:"原始总额",savedSoFar:"迄今已存",of:"共",mealGrocery:"餐饮与杂货",groceryBudget:"杂货预算",spent:"已支出",remaining:"剩余",weeklyPlan:"每周膳食计划",estimatedTotal:"预计总额",settings:"设置",settingsSub:"语言、提醒和演示数据——全部集中一处。",language:"语言",languageHint:"点按一次语言——整个应用立即切换。",billAlerts:"账单提醒",billAlertWindow:"账单提醒窗口（提前天数）",alertHint:"在此窗口内到期的账单将显示为即将到期。",demoData:"演示数据",demoHint:"恢复原始演示月：收入 $3,550，支出 $2,131，净额 $1,419。",resetDemo:"重置演示数据",clearAll:"清除所有数据",remainingBudget:"剩余预算",remainingSub:"本月所有支出后剩余的金额。",paid:"已付",overdue:"逾期",upcoming:"即将到期"},
+hi:{appTitle:"मासिक बजट योजनाकार",moreSections:"अधिक अनुभाग",dashboard:"डैशबोर्ड",dashboardSub:"आपका पैसा एक नज़र में — डेमो माह, नवंबर 2026।",income:"आय",expenses:"खर्च",net:"शुद्ध",savingsRate:"बचत दर",thisMonth:"इस माह",netWorth:"कुल संपत्ति",assetsMinusDebts:"संपत्ति घटा ऋण",cashFlow:"नकदी प्रवाह",spendingByCategory:"श्रेणी के अनुसार खर्च",savingsGoals:"बचत लक्ष्य",debtPayoff:"ऋण चुकौती",debtRemaining:"शेष ऋण",transactions:"लेन-देन",transactionsSub:"प्रत्येक लेन-देन जोड़ें, संपादित करें, हटाएँ, खोजें और फ़िल्टर करें।",search:"खोजें",type:"प्रकार",all:"सभी",category:"श्रेणी",addTransaction:"लेन-देन जोड़ें",description:"विवरण",amount:"राशि",date:"तारीख",edit:"संपादित करें",delete:"हटाएँ",categoryBudgets:"श्रेणी बजट",budgetsSub:"प्रत्येक श्रेणी के लिए सीमा तय करें और खर्च पर नज़र रखें।",billsTracker:"बिल ट्रैकर",billsSub:"कभी कोई बिल न चूकें — बकाया और आगामी बिल हाइलाइट किए जाते हैं।",paycheckPlanner:"वेतन योजनाकार",paycheckSub:"अपने $3,550 वेतन को 50 / 20 / 20 / 10 नियम से बाँटें।",subscriptions:"सदस्यताएँ",totalPerMonth:"प्रति माह कुल",perYear:"प्रति वर्ष",totalOriginal:"मूल कुल",savedSoFar:"अब तक बचत",of:"में से",mealGrocery:"भोजन और किराना",groceryBudget:"किराना बजट",spent:"खर्च",remaining:"शेष",weeklyPlan:"साप्ताहिक भोजन योजना",estimatedTotal:"अनुमानित कुल",settings:"सेटिंग्स",settingsSub:"भाषा, अलर्ट और डेमो डेटा — सब एक जगह।",language:"भाषा",languageHint:"एक बार भाषा पर टैप करें — पूरा ऐप तुरंत बदल जाएगा।",billAlerts:"बिल अलर्ट",billAlertWindow:"बिल अलर्ट विंडो (दिन पहले)",alertHint:"इस विंडो में देय बिल आगामी के रूप में दिखाए जाते हैं।",demoData:"डेमो डेटा",demoHint:"मूल डेमो माह बहाल करें: आय $3,550, खर्च $2,131, शुद्ध $1,419।",resetDemo:"डेमो डेटा रीसेट करें",clearAll:"सभी डेटा साफ़ करें",remainingBudget:"शेष बजट",remainingSub:"इस माह के सभी खर्चों के बाद जो बचा है।",paid:"भुगतान किया",overdue:"बकाया",upcoming:"आगामी"},
+ur:{appTitle:"ماہانہ بجٹ پلانر",moreSections:"مزید حصے",dashboard:"ڈیش بورڈ",dashboardSub:"آپ کا پیسہ ایک نظر میں — ڈیمو مہینہ، نومبر 2026۔",income:"آمدنی",expenses:"اخراجات",net:"خالص",savingsRate:"بچت کی شرح",thisMonth:"اس مہینے",netWorth:"کل دولت",assetsMinusDebts:"اثاثے منفی قرضے",cashFlow:"نقد بہاؤ",spendingByCategory:"زمرے کے لحاظ سے اخراجات",savingsGoals:"بچت کے اہداف",debtPayoff:"قرض کی ادائیگی",debtRemaining:"باقی قرض",transactions:"لین دین",transactionsSub:"ہر لین دین شامل کریں، ترمیم کریں، حذف کریں، تلاش کریں اور فلٹر کریں۔",search:"تلاش",type:"قسم",all:"تمام",category:"زمرہ",addTransaction:"لین دین شامل کریں",description:"تفصیل",amount:"رقم",date:"تاریخ",edit:"ترمیم",delete:"حذف کریں",categoryBudgets:"زمرہ بجٹ",budgetsSub:"ہر زمرے کے لیے حد مقرر کریں اور اخراجات پر نظر رکھیں۔",billsTracker:"بل ٹریکر",billsSub:"کبھی کوئی بل نہ چھوڑیں — واجب الادا اور آنے والے بل نمایاں ہوتے ہیں۔",paycheckPlanner:"تنخواہ پلانر",paycheckSub:"اپنی $3,550 تنخواہ کو 50 / 20 / 20 / 10 اصول سے تقسیم کریں۔",subscriptions:"سبسکرپشنز",totalPerMonth:"ماہانہ کل",perYear:"سالانہ",totalOriginal:"اصل کل",savedSoFar:"اب تک بچت",of:"میں سے",mealGrocery:"کھانا اور کریانہ",groceryBudget:"کریانہ بجٹ",spent:"خرچ",remaining:"باقی",weeklyPlan:"ہفتہ وار کھانے کا منصوبہ",estimatedTotal:"تخمینہ کل",settings:"ترتیبات",settingsSub:"زبان، الرٹس اور ڈیمو ڈیٹا — سب ایک جگہ۔",language:"زبان",languageHint:"ایک بار زبان پر ٹیپ کریں — پوری ایپ فوراً بدل جائے گی۔",billAlerts:"بل الرٹس",billAlertWindow:"بل الرٹ ونڈو (دن پہلے)",alertHint:"اس ونڈو میں واجب الادا بل آنے والے کے طور پر دکھائے جاتے ہیں۔",demoData:"ڈیمو ڈیٹا",demoHint:"اصل ڈیمو مہینہ بحال کریں: آمدنی $3,550، اخراجات $2,131، خالص $1,419۔",resetDemo:"ڈیمو ڈیٹا ری سیٹ کریں",clearAll:"تمام ڈیٹا صاف کریں",remainingBudget:"باقی بجٹ",remainingSub:"اس مہینے کے تمام اخراجات کے بعد جو بچا ہے۔",paid:"ادا شدہ",overdue:"واجب الادا",upcoming:"آنے والا"}
+};
+const LANGS=[["en","English"],["fr","Français"],["es","Español"],["nl","Nederlands"],["de","Deutsch"],["it","Italiano"],["pt","Português"],["ar","العربية"],["zh","中文"],["hi","हिन्दी"],["ur","اردو"]];
+const RTL=new Set(["ar","ur"]);
+const DEMO_TX=[
+{id:1,desc:"Salary",amount:3000,type:"income",cat:"Salary",date:"2026-11-01"},
+{id:2,desc:"Freelance work",amount:400,type:"income",cat:"Freelance",date:"2026-11-10"},
+{id:3,desc:"Side income",amount:150,type:"income",cat:"Other",date:"2026-11-18"},
+{id:4,desc:"Rent",amount:1200,type:"expense",cat:"Housing",date:"2026-11-01"},
+{id:5,desc:"Groceries",amount:425.50,type:"expense",cat:"Food",date:"2026-11-05"},
+{id:6,desc:"Utilities",amount:180,type:"expense",cat:"Utilities",date:"2026-11-08"},
+{id:7,desc:"Transport",amount:150,type:"expense",cat:"Transport",date:"2026-11-12"},
+{id:8,desc:"Dining out",amount:85.50,type:"expense",cat:"Dining",date:"2026-11-15"},
+{id:9,desc:"Entertainment",amount:60,type:"expense",cat:"Entertainment",date:"2026-11-20"},
+{id:10,desc:"Shopping",amount:30,type:"expense",cat:"Shopping",date:"2026-11-22"}];
+const DEMO_BUDGETS=[["Housing",1200,1200],["Food",500,425.50],["Utilities",200,180],["Transport",180,150],["Dining",120,85.50],["Entertainment",80,60],["Shopping",100,30]];
+const DEMO_BILLS=[["Rent",1200,"2026-11-01",true],["Electric bill",95,"2026-11-10",false],["Internet",65,"2026-11-15",true],["Phone",45,"2026-11-20",false],["Water",40,"2026-11-28",false],["Gym",39.99,"2026-11-30",false]];
+const DEMO_SUBS=[["Netflix",15.49,"Entertainment"],["Spotify",11.99,"Music"],["Gym",39.99,"Health"],["Cloud Storage",9.99,"Tools"],["Amazon Prime",14.99,"Shopping"],["YouTube Premium",13.99,"Entertainment"],["Meal Kit",89.99,"Food"],["News",12.99,"News"],["Fitness App",19.99,"Health"],["Design Software",89.86,"Tools"]];
+const DEMO_DEBT=[["Credit Card",2500,4000],["Car Loan",8000,12000],["Student Loan",3000,5000]];
+const DEMO_SAVINGS=[["Emergency Fund",1500,5000],["Vacation",770,2000],["New Car",500,2000]];
+const DEMO_NET=[["Checking",5000],["Savings",2770],["Investments",30000],["Car",15000],["Other Assets",19100]];
+let state={lang:"en",alertWindow:14,tx:JSON.parse(JSON.stringify(DEMO_TX))};
+function load(){try{const s=JSON.parse(localStorage.getItem("mbp-state"));if(s&&s.tx)state=s;}catch(e){}}
+function save(){localStorage.setItem("mbp-state",JSON.stringify(state))}
+function money(n){return "$"+Number(n).toLocaleString("en-US",{minimumFractionDigits:0,maximumFractionDigits:2})}
+function t(k){return (I18N[state.lang]&&I18N[state.lang][k])||I18N.en[k]||k}
+function totals(){let inc=0,exp=0;state.tx.forEach(x=>{if(x.type==="income")inc+=x.amount;else exp+=x.amount});return{inc,exp,net:inc-exp,rate:inc?((inc-exp)/inc*100):0}}
+function applyLang(){document.documentElement.lang=state.lang;document.documentElement.dir=RTL.has(state.lang)?"rtl":"ltr";document.querySelectorAll("[data-i18n]").forEach(el=>{const k=el.getAttribute("data-i18n");if(I18N[state.lang]&&I18N[state.lang][k])el.textContent=I18N[state.lang][k];else if(I18N.en[k])el.textContent=I18N.en[k];});renderLangGrid();renderMenu();updateTotals();renderTransactions();renderBills();renderStatic();}
+function setLang(code){state.lang=code;save();applyLang();}
+function renderLangGrid(){const g=document.getElementById("langGrid");if(!g)return;g.innerHTML=LANGS.map(l=>`<button class="${l[0]===state.lang?"active":""}" onclick="setLang('${l[0]}')">${l[1]}</button>`).join("")}
+const MORE=[["budgets","categoryBudgets"],["bills","billsTracker"],["paycheck","paycheckPlanner"],["subscriptions","subscriptions"],["debt","debtPayoff"],["savings","savingsGoals"],["networth","netWorth"],["meal","mealGrocery"]];
+function renderMenu(){const m=document.getElementById("moreMenu");if(!m)return;m.innerHTML=MORE.map(x=>`<button onclick="showPage('${x[0]}');toggleMenu(event,true)">▸ ${t(x[1])}</button>`).join("")}
+function toggleMenu(e,forceClose){const m=document.getElementById("moreMenu");if(forceClose){m.classList.remove("open");return}if(e)e.stopPropagation();m.classList.toggle("open")}
+document.addEventListener("click",()=>{const m=document.getElementById("moreMenu");if(m)m.classList.remove("open")});
+function showPage(page,btn){document.querySelectorAll("section.page").forEach(s=>s.classList.remove("active"));const el=document.getElementById("page-"+page);if(el)el.classList.add("active");document.querySelectorAll("footer button").forEach(b=>b.classList.remove("active"));if(btn)btn.classList.add("active");else{const f=document.querySelector(`footer button[data-nav="${page}"]`);if(f)f.classList.add("active")}window.scrollTo(0,0);if(page==="dashboard")drawCharts();}
+function updateTotals(){const tot=totals();const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v};set("kpiIncome",money(tot.inc));set("kpiExpenses",money(tot.exp));set("kpiNet",money(tot.net));set("kpiRate",tot.rate.toFixed(2)+"%");set("remainingBig",money(tot.net));const fr=document.getElementById("footerRemaining");if(fr)fr.textContent=money(tot.net)+" left";}
+function renderTransactions(){const q=(document.getElementById("searchBox").value||"").toLowerCase();const tf=document.getElementById("typeFilter").value;const cf=document.getElementById("catFilter").value;const cats=[...new Set(state.tx.map(x=>x.cat))];const sel=document.getElementById("catFilter");sel.innerHTML=`<option value="all">${t("all")}</option>`+cats.map(c=>`<option ${c===cf?"selected":""}>${c}</option>`).join("");const body=document.getElementById("txBody");body.innerHTML=state.tx.filter(x=>(!q||x.desc.toLowerCase().includes(q)||x.cat.toLowerCase().includes(q))&&(tf==="all"||x.type===tf)&&(cf==="all"||x.cat===cf)).map(x=>`<tr><td>${x.date}</td><td>${x.desc}</td><td>${x.cat}</td><td>${x.type==="income"?t("income"):t("expenses")}</td><td>${money(x.amount)}</td><td><button class="btn small secondary" onclick="deleteTx(${x.id})">${t("delete")}</button></td></tr>`).join("")||`<tr><td colspan="6">—</td></tr>`;updateTotals();}
+function addTransaction(){const desc=document.getElementById("fDesc").value.trim();const amount=parseFloat(document.getElementById("fAmount").value);if(!desc||!amount)return alert("Enter description and amount");state.tx.push({id:Date.now(),desc,amount,type:document.getElementById("fType").value,cat:document.getElementById("fCat").value.trim()||"Other",date:document.getElementById("fDate").value||"2026-11-27"});save();renderTransactions();renderStatic();drawCharts();document.getElementById("fDesc").value="";document.getElementById("fAmount").value="";}
+function deleteTx(id){if(!confirm(t("delete")+"?"))return;state.tx=state.tx.filter(x=>x.id!==id);save();renderTransactions();renderStatic();drawCharts();}
+function resetDemo(){if(!confirm("Restore demo data?"))return;state.tx=JSON.parse(JSON.stringify(DEMO_TX));save();applyLang();drawCharts();}
+function clearAll(){if(!confirm("Clear all data?"))return;state.tx=[];save();renderTransactions();renderStatic();drawCharts();}
+function saveAlertWindow(){state.alertWindow=parseInt(document.getElementById("alertWindow").value,10);save();renderBills();}
+function renderBills(){const today=new Date("2026-11-27");const win=state.alertWindow||14;let html="";const rows=DEMO_BILLS.map(b=>{const due=new Date(b[2]);const diff=Math.round((due-today)/86400000);let status=b[3]?t("paid"):(diff<0?t("overdue"):t("upcoming"));let cls=b[3]?"paid":(diff<0?"due":"soon");if(!b[3]&&diff<0)html+=`<div class="alert red">⚠ ${b[0]} — ${money(b[1])} — ${t("overdue")} (${b[2]})</div>`;else if(!b[3]&&diff<=win)html+=`<div class="alert amber">⏰ ${b[0]} — ${money(b[1])} — ${t("upcoming")} in ${diff} days (${b[2]})</div>`;return `<tr><td>${b[0]}</td><td>${money(b[1])}</td><td>${b[2]}</td><td><span class="pill ${cls}">${status}</span></td></tr>`}).join("");document.getElementById("billAlerts").innerHTML=html;document.getElementById("billBody").innerHTML=rows;const a=document.getElementById("alerts");if(a)a.innerHTML=html;}
+function renderStatic(){
+document.getElementById("budgetList").innerHTML=DEMO_BUDGETS.map(b=>{const p=Math.round(b[2]/b[1]*100);return `<div style="margin-bottom:14px"><b>${b[0]}</b> — ${money(b[2])} / ${money(b[1])} (${p}%)<div class="bar"><i style="width:${p}%"></i></div></div>`}).join("");
+document.getElementById("paycheckList").innerHTML=[["Needs — 50%",1775],["Wants — 20%",710],["Savings — 20%",710],["Debt — 10%",355]].map(x=>`<div style="margin-bottom:12px"><b>${x[0]}</b> — ${money(x[1])}<div class="bar"><i style="width:${x[1]/3550*100}%"></i></div></div>`).join("");
+document.getElementById("subBody").innerHTML=DEMO_SUBS.map(s=>`<tr><td>${s[0]}</td><td>${money(s[1])}</td><td>${s[2]}</td></tr>`).join("");
+document.getElementById("debtList").innerHTML=DEMO_DEBT.map(d=>{const p=Math.round((1-d[1]/d[2])*100);return `<div style="margin-bottom:14px"><b>${d[0]}</b> — ${money(d[1])} remaining of ${money(d[2])} (${p}% paid)<div class="bar"><i style="width:${p}%"></i></div></div>`}).join("");
+document.getElementById("savingsList").innerHTML=DEMO_SAVINGS.map(s=>{const p=Math.round(s[1]/s[2]*100);return `<div style="margin-bottom:14px"><b>${s[0]}</b> — ${money(s[1])} of ${money(s[2])} (${p}%)<div class="bar"><i style="width:${p}%"></i></div></div>`}).join("");
+document.getElementById("dashSavings").innerHTML=DEMO_SAVINGS.map(s=>`<div>${s[0]}: ${money(s[1])} / ${money(s[2])}<div class="bar"><i style="width:${Math.round(s[1]/s[2]*100)}%"></i></div></div>`).join("");
+document.getElementById("dashDebt").innerHTML=DEMO_DEBT.map(d=>`<div>${d[0]}: ${money(d[1])} remaining</div>`).join("");
+document.getElementById("netWorthList").innerHTML=DEMO_NET.map(a=>`<div style="margin-bottom:8px"><b>${a[0]}</b> — ${money(a[1])}</div>`).join("")+`<hr><p><b>Total assets $71,870 − Debts $13,500 = Net Worth $58,370</b></p>`;
+document.getElementById("remainingList").innerHTML=DEMO_BUDGETS.map(b=>`<div style="margin-bottom:10px"><b>${b[0]}</b> — ${t("remaining")}: ${money(b[1]-b[2])}</div>`).join("");
+}
+function drawCharts(){const bar=document.getElementById("barChart");if(!bar)return;const ctx=bar.getContext("2d");ctx.clearRect(0,0,420,220);const tot=totals();const max=Math.max(tot.inc,tot.exp,3000);const vals=[["Income",tot.inc,"#0F4C5C"],["Expenses",tot.exp,"#C0392B"],["Net",tot.net,"#E9C46A"]];vals.forEach((v,i)=>{const h=v[1]/max*150;ctx.fillStyle=v[2];ctx.fillRect(40+i*120,180-h,70,h);ctx.fillStyle="#1B2A2E";ctx.font="13px Inter, sans-serif";ctx.fillText(v[0],40+i*120,200);ctx.fillText(money(v[1]),40+i*120,165-h);});
+const donut=document.getElementById("donutChart");const dctx=donut.getContext("2d");dctx.clearRect(0,0,420,220);const cats={};state.tx.filter(x=>x.type==="expense").forEach(x=>{cats[x.cat]=(cats[x.cat]||0)+x.amount});const colors=["#0F4C5C","#E9C46A","#146B7A","#D4A93C","#6B7D82","#C0392B","#1E7A4C"];let start=-Math.PI/2;const total=Object.values(cats).reduce((a,b)=>a+b,0);Object.keys(cats).forEach((k,i)=>{const slice=cats[k]/total*Math.PI*2;dctx.beginPath();dctx.moveTo(110,110);dctx.arc(110,110,80,start,start+slice);dctx.closePath();dctx.fillStyle=colors[i%colors.length];dctx.fill();start+=slice;});document.getElementById("donutLegend").innerHTML=Object.keys(cats).map((k,i)=>`<span style="display:inline-block;margin:4px 10px 0 0"><span style="display:inline-block;width:12px;height:12px;background:${colors[i%colors.length]};border-radius:3px"></span> ${k} ${money(cats[k])}</span>`).join("");}
+load();applyLang();drawCharts();
+</script>
+</body>
+</html>
