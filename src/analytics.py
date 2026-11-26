@@ -62,7 +62,9 @@ def bill_alerts(bills, paid, today=None, horizon=7):
     return sorted(alerts, key=lambda item: (item[0], item[2]["name"]))
 
 
-def analyze(entries, month, today=None):
+def analyze(entries, month, today=None, budgets=None):
+    """Analyse one month. ``budgets`` is an optional mapping of
+    category name -> budget in USD cents, used by the anomaly rules."""
     _parse_month(month)
     today = today or date.today()
     current = today.isoformat()[:7]
@@ -95,15 +97,37 @@ def analyze(entries, month, today=None):
     for row in selected:
         if row["type"] == "Expense":
             groups_by_category[row["category"]].append(row)
+    # An expense is unusual if it is large by any of three rules (B12):
+    #  1. >= max($50, 2x the median of its same-category peers) — the
+    #     original rule, which needs >= 2 peers in the category;
+    #  2. >= max($50, 2x the median expense across ALL categories) —
+    #     catches a lone big expense such as Rent $1,050, the only
+    #     Housing expense, which rule 1 could never flag;
+    #  3. >= max($50, 2x its category budget), when budgets are given.
+    # The $50 floor (5,000 cents) keeps small amounts unflagged even
+    # when they are several times the median.
+    all_expenses = sorted(
+        row["amount_usd_cents"] for row in selected if row["type"] == "Expense"
+    )
+    all_median = median(all_expenses) if all_expenses else 0
+    budgets = budgets or {}
     anomalies = []
     for rows in groups_by_category.values():
         for row in rows:
+            amount = row["amount_usd_cents"]
             peers = [
                 entry["amount_usd_cents"] for entry in rows if entry["id"] != row["id"]
             ]
-            if len(peers) >= 2 and row["amount_usd_cents"] >= max(
-                5000, 2 * median(peers)
-            ):
+            flagged = (
+                len(peers) >= 2
+                and amount >= max(5000, 2 * median(peers))
+            ) or amount >= max(5000, 2 * all_median)
+            if not flagged:
+                budget = budgets.get(row["category"])
+                flagged = (
+                    budget is not None and amount >= max(5000, 2 * budget)
+                )
+            if flagged:
                 anomalies.append(row)
     # Use up to three preceding completed months with entries. With no history,
     # fall back to the selected month as a preliminary baseline.

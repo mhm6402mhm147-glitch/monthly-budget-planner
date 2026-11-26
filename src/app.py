@@ -15,6 +15,7 @@ from babel.numbers import (
 )
 
 from .analytics import analyze, bill_alerts, categories, due_date, month_shift, totals
+from .applog import log_exception
 from .database import Database
 from .i18n import LANGUAGES, RTL, translate
 from .rates import FIXED, Rates, cents_from, display_value
@@ -104,6 +105,37 @@ class Planner:
                 value, "USD", "¤#,##0", locale=self.language, currency_digits=False
             )
         return format_currency(value, self.currency, locale=self.language)
+
+    def money_original(self, value, currency):
+        """Format an amount as originally entered (a Decimal in its own
+        currency), without the USD-cent round trip (B9)."""
+        if currency == "USD" and value == value.quantize(Decimal("1")):
+            return format_currency(
+                value, "USD", "¤#,##0", locale=self.language, currency_digits=False
+            )
+        return format_currency(value, currency, locale=self.language)
+
+    def transaction_amount(self, row):
+        """Display amount for a transaction row.
+
+        When the transaction was entered in the currency currently
+        being displayed and its original amount is stored, show that
+        exact amount (PKR 123.45 stays PKR 123.45 instead of coming
+        back as PKR 124.32 after the USD-cent round trip). Otherwise
+        fall back to the converted USD cents, as before.
+        """
+        original = row.get("amount_original")
+        if original is not None and row.get("currency") == self.currency:
+            value = Decimal(str(original))
+            if row["type"] == "Expense":
+                value = -value
+            return self.money_original(value, row["currency"])
+        signed = (
+            row["amount_usd_cents"]
+            if row["type"] == "Income"
+            else -row["amount_usd_cents"]
+        )
+        return self.money(signed)
 
     def start(self):
         self.page.bgcolor = PAPER
@@ -533,9 +565,22 @@ class Planner:
                     label, [(value, value) for value in choices[0]], initial
                 )
             elif key in MONEY_FIELDS:
-                amount = display_value(initial or 0, rate).quantize(
-                    DecimalStep, rounding=ROUND_HALF_UP
-                )
+                # Editing a transaction entered in the displayed
+                # currency: show the exact original amount, not the
+                # USD-cent round trip (B9).
+                if (
+                    table == "transactions"
+                    and key == "amount_usd_cents"
+                    and existing.get("amount_original") is not None
+                    and existing.get("currency", self.currency) == self.currency
+                ):
+                    amount = Decimal(str(existing["amount_original"])).quantize(
+                        DecimalStep, rounding=ROUND_HALF_UP
+                    )
+                else:
+                    amount = display_value(initial or 0, rate).quantize(
+                        DecimalStep, rounding=ROUND_HALF_UP
+                    )
                 text = format(amount, "f")
                 if self.language in {"fr", "es", "nl", "de", "it", "pt"}:
                     text = text.replace(".", ",")
@@ -569,13 +614,15 @@ class Planner:
                     if key not in ("category",) and not raw:
                         raise ValueError
                     if key in MONEY_FIELDS:
-                        data[key] = (
-                            values.get(key, 0)
-                            if raw == original_text[key]
-                            else cents_from(
-                                parse_decimal(raw, locale=self.language), rate
-                            )
-                        )
+                        if raw == original_text[key]:
+                            data[key] = values.get(key, 0)
+                        else:
+                            parsed = parse_decimal(raw, locale=self.language)
+                            data[key] = cents_from(parsed, rate)
+                            if table == "transactions" and key == "amount_usd_cents":
+                                # Keep the amount exactly as entered, in
+                                # the entry currency, for display (B9).
+                                data["amount_original"] = float(parsed)
                     elif key in NUMBER_FIELDS:
                         data[key] = int(raw)
                     elif key == "date":
@@ -614,17 +661,20 @@ class Planner:
                     self.page.update()
                     return
                 self.db.save(table, data, existing.get("id"))
-            except (ValueError, InvalidOperation, ArithmeticError):
+            except (ValueError, InvalidOperation, ArithmeticError) as exc:
+                log_exception(exc, f"editor.save {table}", self.db.path)
                 error.value = self.t("Invalid date or amount.")
                 self.page.update()
                 return
-            except sqlite3.IntegrityError:
+            except sqlite3.IntegrityError as exc:
+                log_exception(exc, f"editor.save {table}", self.db.path)
                 error.value = self.t("Unable to save. Check the values and try again.")
                 self.page.update()
                 return
-            except sqlite3.OperationalError:
+            except sqlite3.OperationalError as exc:
                 # Database locked (second app instance, backup running):
                 # show a retryable error instead of crashing (B3).
+                log_exception(exc, f"editor.save {table}", self.db.path)
                 error.value = self.t("Unable to save. Check the values and try again.")
                 self.page.update()
                 return
@@ -778,15 +828,12 @@ class Planner:
                 row["currency"],
             )
         )
-        signed = (
-            row["amount_usd_cents"]
-            if row["type"] == "Income"
-            else -row["amount_usd_cents"]
-        )
         actions = (
             self.actions("transactions", row, self.edit_transaction) if editable else ()
         )
-        return self.row(row["description"], metadata, self.money(signed), actions)
+        return self.row(
+            row["description"], metadata, self.transaction_amount(row), actions
+        )
 
     def edit_transaction(self, row=None):
         self.editor(
@@ -1204,12 +1251,14 @@ class Planner:
                         table, row["id"], -amount if is_debt else amount
                     ):
                         raise ValueError
-                except (ValueError, ArithmeticError):
+                except (ValueError, ArithmeticError) as exc:
+                    log_exception(exc, f"targets.adjust {table}", self.db.path)
                     error.value = self.t("Invalid date or amount.")
                     self.page.update()
                     return
-                except sqlite3.OperationalError:
+                except sqlite3.OperationalError as exc:
                     # Database locked: show a retryable error, don't crash (B3).
+                    log_exception(exc, f"targets.adjust {table}", self.db.path)
                     error.value = self.t("Unable to save. Check the values and try again.")
                     self.page.update()
                     return
@@ -1491,7 +1540,11 @@ class Planner:
         ]
 
     def analytics(self):
-        data = analyze(self.db.rows("transactions"), self.month)
+        budgets = {
+            row["name"]: row["amount"]
+            for row in self.db.rows("budgets", self.month)
+        }
+        data = analyze(self.db.rows("transactions"), self.month, budgets=budgets)
         category = data["categories"]
         expenses = sum(category.values())
         labels = ("Income", "Expenses", "Net")
@@ -1563,17 +1616,22 @@ class Planner:
 
         def save(_):
             try:
-                days = int(lead.value)
+                # B5: a None value (framework/programmatic edge) used to
+                # raise an uncaught TypeError; treat it like an empty
+                # field instead.
+                days = int((lead.value or "").strip())
                 if not 1 <= days <= 30:
                     raise ValueError
-            except ValueError:
+            except (ValueError, TypeError) as exc:
+                log_exception(exc, "settings.save lead_days", self.db.path)
                 lead.error_text = self.t("Invalid date or amount.")
                 lead.update()
                 return
             try:
                 self.db.set_setting("bill_lead_days", days)
-            except sqlite3.OperationalError:
+            except sqlite3.OperationalError as exc:
                 # Database locked: show a retryable error, don't crash (B3).
+                log_exception(exc, "settings.save lead_days", self.db.path)
                 lead.error_text = self.t("Unable to save. Check the values and try again.")
                 lead.update()
                 return
@@ -1603,6 +1661,26 @@ class Planner:
         )
         if stamp and not quote["live"]:
             source += " · " + self.t("Last update: {time}", time=stamp)
+        def export_csv(_):
+            """Write the month's transactions to a CSV file next to the
+            database and report where it went."""
+            try:
+                text = self.db.export_transactions_csv(self.month)
+                path = self.db.path.with_name(f"transactions-{self.month}.csv")
+                path.write_text(text, encoding="utf-8")
+            except OSError as exc:
+                log_exception(exc, "settings.export_csv", self.db.path)
+                export_status.value = self.t(
+                    "Unable to save. Check the values and try again."
+                )
+                export_status.color = RED
+            else:
+                export_status.value = self.t("Exported to {path}", path=str(path))
+                export_status.color = TEAL
+            self.page.update()
+
+        export_status = ft.Text("", size=12, color=MUTED)
+
         return [
             self.title("Settings"),
             self.panel(
@@ -1692,6 +1770,22 @@ class Planner:
                             "This replaces the saved records with demo data.",
                         ),
                     ),
+                ],
+            ),
+            self.panel(
+                "Export data",
+                [
+                    self.note(
+                        "Transactions as CSV (date, amount_usd, currency, "
+                        "exchange_rate, category, payment_method, type, "
+                        "description), saved next to the database."
+                    ),
+                    ft.TextButton(
+                        self.t("Export transactions (CSV)"),
+                        icon=ft.Icons.DOWNLOAD,
+                        on_click=export_csv,
+                    ),
+                    export_status,
                 ],
             ),
         ]

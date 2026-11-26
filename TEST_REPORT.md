@@ -323,6 +323,66 @@ All P0/P1 items from §5 were fixed in `src/`, `requirements.txt` and
   misses single-expense categories), P2 items 9–11 (corrupt-DB recovery,
   logging, CI) and all P3 features: unchanged, see §5.
 
+## 8. Round 2 — remaining fixes + brutal re-test (2026-11-27)
+
+All 7 items left open after round 1 were fixed, then the app was tested
+again much harder: 5,000+ fuzz inputs, 10,000-row stress, 100 concurrent
+writers, every corruption variant. Main / TypeScript app untouched.
+Nothing pushed to GitHub.
+
+### Fixes applied
+
+| # | Bug / feature | Fix (file) |
+|---|---|---|
+| R2-1 | B5 — settings save crashed on `int(None)` | `src/app.py` settings save: `int((lead.value or "").strip())`, catches `TypeError` too, and logs the failure |
+| R2-2 | B9 — PKR/JPY precision loss | `src/database.py`: new `amount_original` column on `transactions` (with migration for old databases), validated in `save()` (non-finite/negative rejected); editor stores the exact entered amount and shows it when editing; transaction rows display the exact original when the entry currency is the display currency. Totals still use USD cents |
+| R2-3 | B12 — anomaly detector missed lone expenses | `src/analytics.py` `analyze()` gains a `budgets` parameter and two new rules: >= max($50, 2x median expense across ALL categories) and >= max($50, 2x category budget). Rent $1,050 (only Housing expense) is now flagged; the $50 floor still applies; a row is never flagged twice |
+| R2-4 | Corrupt-DB startup recovery | `src/database.py`: `Database.__init__` catches `sqlite3.DatabaseError`, moves the corrupt file to a timestamped `budget.sqlite3.corrupt-<stamp>` backup, logs it, and starts fresh with seeded demo data. `connect()` also recreates the schema if the file was deleted mid-run, so a deleted database degrades to empty data instead of "no such table" |
+| R2-5 | Logging | New `src/applog.py`: exceptions are written to `budget.log` next to the database (never raises, even if the log is unwritable). Wired into editor save, targets adjust, settings save, rates refresh failures, and corrupt-DB recovery |
+| R2-6 | CSV export | `src/database.py` `export_transactions_csv(month)`: UTF-8 BOM, columns `date, amount_usd, currency, exchange_rate, category, payment_method, type, description`, proper quoting; amounts derived from integer cents so the file agrees with in-app totals. Settings gains an "Export data" panel that writes `transactions-<month>.csv` next to the database |
+| R2-7 | 52-week challenge pre-marked | `src/database.py` `seed()`: weeks 1–20 are pre-marked ($210 saved), like the TypeScript app; target stays $1,378 |
+
+### New flaw found during brutal testing — and fixed
+
+| # | Flaw | Fix |
+|---|---|---|
+| R2-8 | `Database.save()` passed arbitrary Python objects (lists, dicts, Decimals) straight to SQLite, which raised `sqlite3.ProgrammingError` from deep inside a save — a crash the editor's handlers did not catch | New `_validate_values()` in `src/database.py`: text fields must be `str`, integer fields must be `int` (integral floats/Decimals coerced), `exchange_rate` must be a finite positive number. Bad values now raise `ValueError` at the DB layer. Two existing rate tests were updated: a zero/negative rate is still rejected, just by the validator instead of the DB CHECK |
+
+### Test results after round 2
+
+- **Final suite: 223 passed / 0 failed / 2 skipped** (225 collected).
+  Command: `/tmp/flet-venv/bin/python -m pytest tests/ -q -p no:cacheprovider`.
+  New file `tests/test_round2.py` (30 tests) covers all 7 fixes plus the
+  brutal suite. The 2 skips are unchanged (read-only-filesystem tests,
+  cannot run as root).
+- **Brutal fuzz:** 5,000 random/malformed inputs into the pure functions
+  (NaN, ±inf, 1e308, huge ints, None, bytes, lists, dicts, 10k-char
+  strings, emoji, RTL text, invalid dates/months) plus 1,000 into
+  `Database.save` — no unexpected exception types.
+- **Stress:** 10,000 transactions inserted and totalled in under 10s;
+  1,000 subscriptions; 100 threads × 5 concurrent writes, 0 errors,
+  0 lost rows; 10,000 rate conversions in under 5s; 200 rapid
+  language/currency switches with no drift.
+- **Corruption:** random bytes, binary garbage, 5,000 NUL bytes, truncated
+  file, zero-byte file, missing tables, deleted file mid-run — all
+  recover or degrade gracefully; every recovery leaves a timestamped
+  backup and a `budget.log` entry.
+- **Web smoke test:** fresh venv from `requirements.txt`
+  (flet 0.86.5, fastapi 0.115.14), `flet run --web --port 8557` →
+  `curl http://127.0.0.1:8557/` returns **HTTP 200**, 3,927-byte Flet
+  HTML shell, no traceback in the log. Server stopped afterwards.
+- **Still not tested:** desktop `flet run` (native window) and a visual /
+  mobile click-through in a real browser — no display here; the GUI was
+  verified headless only (all 12 screens render via the fake page).
+
+### Deliberately not fixed (out of scope for this round)
+
+- CI (GitHub Actions running pytest + the web smoke test on every push)
+  — the tests are written for it; the workflow file is not.
+- Recurring transactions (subscriptions/bills are not auto-posted).
+- Noto Sans Bold is still not bundled (bold falls back to a system font).
+- Fixed demo month (2026-11) instead of the dynamic current month.
+
 ## 6. What passed (strengths — no action needed)
 
 - Seed data totals exact: $3,550 / $2,131 / $1,419 / 39.97%; subs $319.27;

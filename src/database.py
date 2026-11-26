@@ -1,14 +1,32 @@
 """SQLite repository. Monetary calculations use integer cents."""
 
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
+import csv
+import io
 import json
 import os
 import re
 import sqlite3
 import sys
+
+from .applog import log_exception
+
+# Columns for the CSV export (same clean schema as the TypeScript app):
+# amount_usd is derived from the integer-cent storage, so the export is
+# always consistent with the totals shown in the app.
+CSV_COLUMNS = (
+    "date",
+    "amount_usd",
+    "currency",
+    "exchange_rate",
+    "category",
+    "payment_method",
+    "type",
+    "description",
+)
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -22,6 +40,62 @@ def _valid_date(value):
     except ValueError:
         return None
     return parsed if 1000 <= parsed.year <= 9998 else None
+
+
+_TEXT_FIELDS = {
+    "date", "currency", "category", "payment_method", "type",
+    "description", "month", "name", "slot",
+}
+_INT_FIELDS = {
+    "amount", "target", "essentials", "savings", "other", "day", "qty",
+    "bought",
+}
+
+
+def _validate_values(values):
+    """Reject Python objects SQLite cannot bind (lists, dicts, a Decimal
+    in a text column, ...) with a ValueError at the DB layer, instead of
+    letting sqlite3 raise ProgrammingError from deep inside a save."""
+    for field, value in values.items():
+        if field in _TEXT_FIELDS:
+            if not isinstance(value, str):
+                raise ValueError(
+                    f"{field} must be text, got {type(value).__name__}"
+                )
+        elif field in _INT_FIELDS:
+            if isinstance(value, bool):
+                raise ValueError(f"{field} must be an integer, got {value!r}")
+            if isinstance(value, Decimal):
+                if value == value.to_integral_value():
+                    values[field] = int(value)
+                else:
+                    raise ValueError(
+                        f"{field} must be an integer, got {value!r}"
+                    )
+            elif isinstance(value, float):
+                if value.is_integer():
+                    values[field] = int(value)
+                else:
+                    raise ValueError(
+                        f"{field} must be an integer, got {value!r}"
+                    )
+            elif not isinstance(value, int):
+                raise ValueError(
+                    f"{field} must be an integer, got {type(value).__name__}"
+                )
+        elif field == "exchange_rate":
+            if isinstance(value, bool) or not isinstance(
+                value, (int, float, Decimal)
+            ):
+                raise ValueError(
+                    f"exchange_rate must be a number, got {type(value).__name__}"
+                )
+            rate = Decimal(str(value))
+            if not rate.is_finite() or rate <= 0:
+                raise ValueError(
+                    f"exchange_rate must be positive, got {value!r}"
+                )
+            values[field] = float(rate)
 
 
 def _int_cents(value):
@@ -72,6 +146,11 @@ CREATE TABLE IF NOT EXISTS transactions (
     date TEXT NOT NULL,
     amount_usd_cents INTEGER NOT NULL CHECK(amount_usd_cents >= 0),
     amount_usd REAL GENERATED ALWAYS AS (amount_usd_cents / 100.0) VIRTUAL,
+    -- Original amount as entered, in the entry currency (B9). USD cents
+    -- alone lose precision for low-value currencies (1 USD cent = 2.76
+    -- PKR): PKR 123.45 stored as 45¢ displays back as PKR 124.32.
+    -- Totals still use amount_usd_cents; the original is display only.
+    amount_original REAL,
     currency TEXT NOT NULL CHECK(length(currency) = 3),
     exchange_rate REAL NOT NULL CHECK(exchange_rate > 0),
     category TEXT NOT NULL,
@@ -146,8 +225,26 @@ class Database:
     def __init__(self, path=None, month=None):
         self.path = Path(path or default_path())
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            self._initialise(month)
+        except sqlite3.DatabaseError as exc:
+            # Corrupt database file (truncated write, bad disk, random
+            # bytes): keep a timestamped backup and start fresh with
+            # seeded demo data instead of never starting at all.
+            backup = self._backup_corrupt_file()
+            log_exception(exc, "corrupt database recovered", self.path)
+            if backup is not None:
+                log_exception(
+                    RuntimeError(f"corrupt file moved to {backup}"),
+                    "corrupt database backup",
+                    self.path,
+                )
+            self._initialise(month)
+
+    def _initialise(self, month):
         with self.connect() as db:
             db.executescript(SCHEMA)
+            self._migrate(db)
             db.execute("BEGIN IMMEDIATE")
             if not db.execute(
                 "SELECT 1 FROM preferences WHERE key = 'initialized'"
@@ -155,11 +252,41 @@ class Database:
                 self.seed(db, month or date.today().isoformat()[:7])
                 db.execute("INSERT INTO preferences VALUES ('initialized', 'true')")
 
+    @staticmethod
+    def _migrate(db):
+        """Bring an existing database up to the current schema."""
+        cols = {
+            row[1] for row in db.execute("PRAGMA table_info(transactions)")
+        }
+        if "amount_original" not in cols:
+            db.execute("ALTER TABLE transactions ADD COLUMN amount_original REAL")
+
+    def _backup_corrupt_file(self):
+        """Move the corrupt database file aside; return its new path."""
+        if not self.path.is_file():
+            return None
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup = self.path.with_name(f"{self.path.name}.corrupt-{stamp}")
+        try:
+            os.replace(self.path, backup)
+            return backup
+        except OSError:
+            return None
+
     @contextmanager
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")
+        # A database file deleted mid-run (or a fresh file with no
+        # tables) would otherwise make every query fail with "no such
+        # table": recreate the schema instead of crashing.
+        row = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'transactions'"
+        ).fetchone()
+        if row is None:
+            db.executescript(SCHEMA)
         try:
             with db:
                 yield db
@@ -201,6 +328,35 @@ class Database:
                 )
             ]
 
+    def export_transactions_csv(self, month=None):
+        """Transactions as CSV text, with a UTF-8 BOM so Excel opens
+        Arabic/Urdu descriptions correctly.
+
+        Columns: date, amount_usd, currency, exchange_rate, category,
+        payment_method, type, description — the same clean schema as
+        the TypeScript app, so the file feeds the data-science
+        portfolio story directly. Amounts come from the integer-cent
+        storage, so the export always agrees with the in-app totals.
+        """
+        buffer = io.StringIO(newline="")
+        buffer.write("\ufeff")
+        writer = csv.writer(buffer)
+        writer.writerow(CSV_COLUMNS)
+        for row in self.rows("transactions", month):
+            writer.writerow(
+                [
+                    row["date"],
+                    f"{Decimal(row['amount_usd_cents']) / 100:.2f}",
+                    row["currency"],
+                    row["exchange_rate"],
+                    row["category"],
+                    row["payment_method"],
+                    row["type"],
+                    row["description"],
+                ]
+            )
+        return buffer.getvalue()
+
     @staticmethod
     def insert(db, table, rows):
         fields = FIELDS[table]
@@ -210,10 +366,28 @@ class Database:
         )
 
     def save(self, table, values, ident=None):
-        fields = FIELDS[table]
+        fields = list(FIELDS[table])
         values = dict(values)
         if "amount_usd_cents" in fields:
             values["amount_usd_cents"] = _int_cents(values["amount_usd_cents"])
+        if table == "transactions":
+            # Original amount as entered (B9): validate and keep it
+            # alongside the USD cents; it is display-only, totals are
+            # unaffected. Absent (seed data, old rows) means NULL.
+            original = values.get("amount_original")
+            if original is not None:
+                if isinstance(original, bool) or not isinstance(
+                    original, (int, float, Decimal)
+                ):
+                    raise ValueError(
+                        f"Invalid original amount: {original!r}"
+                    )
+                amount = Decimal(str(original))
+                if not amount.is_finite() or amount < 0:
+                    raise ValueError(
+                        f"Invalid original amount: {original!r}"
+                    )
+                values["amount_original"] = float(amount)
         if "date" in fields:
             # Real calendar date only: "2026-13-01", "2026-02-30" and
             # "not-a-date" are rejected instead of stored silently (B11).
@@ -221,10 +395,19 @@ class Database:
             if parsed is None:
                 raise ValueError(f"Invalid date: {values['date']!r}")
             values["date"] = parsed.isoformat()
+        _validate_values(values)
         params = tuple(values[field] for field in fields)
+        if table == "transactions":
+            fields.append("amount_original")
+            params = (*params, values.get("amount_original"))
         with self.connect() as db:
             if ident is None:
-                self.insert(db, table, [params])
+                columns = ",".join(fields)
+                placeholders = ",".join("?" for _ in fields)
+                db.execute(
+                    f"INSERT INTO {table} ({columns}) VALUES ({placeholders})",
+                    params,
+                )
             else:
                 if table == "budgets":
                     old = db.execute(
@@ -401,4 +584,9 @@ class Database:
                 (month, "Brown rice", 350, 1, 0),
                 (month, "Bell peppers", 150, 3, 0),
             ],
+        )
+        # 52-week challenge: pre-mark the first 20 weeks, like the
+        # TypeScript app. Target stays $1,378 (sum of weeks 1..52).
+        db.executemany(
+            "INSERT INTO challenge VALUES (?)", [(week,) for week in range(1, 21)]
         )

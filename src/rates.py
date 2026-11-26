@@ -152,6 +152,10 @@ class Rates:
                 KeyError,
                 TypeError,
                 AttributeError,
-            ):
+            ) as exc:
+                # Log the failed source, then try the next one.
+                from .applog import log_exception
+
+                log_exception(exc, f"rates.refresh {source}", self.database.path)
                 continue
         self.database.set_setting(KEY, {**pending, "outcome": "failed"})

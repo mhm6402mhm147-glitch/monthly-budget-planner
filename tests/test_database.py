@@ -62,12 +62,14 @@ def test_fractional_cents_rounded_to_int(db):
 
 
 def test_zero_rate_rejected(db):
-    with pytest.raises(sqlite3.IntegrityError):
+    # Rejected by the save() validator (ValueError) before the DB CHECK
+    # would raise IntegrityError; either way the row never lands.
+    with pytest.raises((sqlite3.IntegrityError, ValueError)):
         db.save("transactions", tx(rate=0.0, desc="zero-rate"))
 
 
 def test_negative_rate_rejected(db):
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises((sqlite3.IntegrityError, ValueError)):
         db.save("transactions", tx(rate=-1.5, desc="neg-rate"))
 
 
@@ -184,20 +186,28 @@ def test_missing_db_file_is_created(tmp_path):
     assert len(database.rows("transactions", "2026-11")) == 8
 
 
-def test_corrupt_db_file_raises_on_open(tmp_path):
+def test_corrupt_db_file_recovers_with_backup(tmp_path):
+    """Fixed (round 2): a corrupt database file no longer kills startup.
+    The corrupt file is moved aside with a timestamped name and a fresh
+    seeded database takes its place."""
     path = tmp_path / "corrupt.sqlite3"
     path.write_bytes(b"this is not a sqlite database at all" * 100)
-    with pytest.raises(sqlite3.DatabaseError):
-        Database(path, month="2026-11")
+    db = Database(path, month="2026-11")
+    assert len(db.rows("transactions", "2026-11")) == 8  # freshly seeded
+    backups = list(tmp_path.glob("corrupt.sqlite3.corrupt-*"))
+    assert len(backups) == 1
+    assert backups[0].read_bytes().startswith(b"this is not a sqlite")
 
 
-def test_truncated_db_file_raises_or_recovers(tmp_path):
+def test_truncated_db_file_recovers(tmp_path):
+    """Fixed (round 2): a truncated database file also recovers."""
     path = tmp_path / "trunc.sqlite3"
     Database(path, month="2026-11")
     raw = path.read_bytes()
     path.write_bytes(raw[:200])  # header only, no tables
-    with pytest.raises(Exception):
-        Database(path, month="2026-11")
+    db = Database(path, month="2026-11")
+    assert len(db.rows("transactions", "2026-11")) == 8
+    assert list(tmp_path.glob("trunc.sqlite3.corrupt-*"))
 
 
 def test_readonly_directory_raises(tmp_path):

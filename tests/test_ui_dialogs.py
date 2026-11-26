@@ -94,12 +94,10 @@ def test_editor_save_with_locked_db_shows_error(planner):
     assert error.value, "expected a friendly error message in the dialog"
 
 
-def test_settings_save_with_none_lead_days_raises(planner):
-    """settings.save() does int(lead.value) with no None guard.
-
-    A user clearing the field gets "" (ValueError, handled); a None value
-    (e.g. programmatic / framework edge) raises TypeError, uncaught.
-    """
+def test_settings_save_with_none_lead_days_shows_error(planner):
+    """Fixed (B5, round 2): settings.save() no longer raises TypeError
+    on a None lead-days value — it shows the validation error instead,
+    like an empty or non-numeric field."""
     app, page = planner
     controls = app.settings()
     save = lead = None
@@ -110,8 +108,10 @@ def test_settings_save_with_none_lead_days_raises(planner):
             save = c.on_click
     assert save is not None and lead is not None
     lead.value = None
-    with pytest.raises(TypeError):
-        save(Ev())
+    # The field was never added to a real page, so stub its own update().
+    lead.update = lambda: None
+    save(Ev())  # must not raise
+    assert lead.error_text
 
 
 def test_settings_save_with_text_lead_days_shows_error(planner):

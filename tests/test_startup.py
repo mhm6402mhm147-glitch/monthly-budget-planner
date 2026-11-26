@@ -55,10 +55,13 @@ def test_startup_with_missing_tables_recovers(tmp_path):
 
 
 def test_startup_with_corrupt_db_file(tmp_path):
+    """Fixed (round 2): startup recovers from a corrupt database file
+    (timestamped backup + fresh seeded database) instead of raising."""
     path = tmp_path / "bad.sqlite3"
     path.write_bytes(b"garbage" * 1000)
-    with pytest.raises(sqlite3.DatabaseError):
-        Database(path, month="2026-11")
+    db = Database(path, month="2026-11")
+    assert len(db.rows("transactions", "2026-11")) == 8
+    assert list(tmp_path.glob("bad.sqlite3.corrupt-*"))
 
 
 def test_startup_twice_same_file(tmp_path):

@@ -129,15 +129,17 @@ def test_analyze_month_over_month_with_prior():
     assert out["month_over_month"] == (2000, 1000, 1000)
 
 
-def test_analyze_anomaly_needs_two_peers():
-    # Rent $1,050 is the ONLY Housing expense: must NOT be flagged
-    # (documented behaviour gap vs the TS z-score version).
+def test_analyze_anomaly_flags_lone_big_expense():
+    # Fixed (B12, round 2): Rent $1,050 IS flagged now — it is the only
+    # Housing expense, but it is >= 2x the median expense across all
+    # categories ($33,275 median -> $66,550 bar), so the new rule catches
+    # what the old peer-only rule could never see.
     entries = [row(3, 105000, category="Housing", ident=1),
                row(8, 34550, category="Groceries", ident=2),
                row(9, 30000, category="Groceries", ident=3),
                row(10, 32000, category="Groceries", ident=4)]
     out = analyze(entries, "2026-11", today=date(2026, 11, 15))
-    assert out["anomalies"] == []
+    assert [r["id"] for r in out["anomalies"]] == [1]
 
 
 def test_analyze_anomaly_flags_big_outlier_with_peers():
