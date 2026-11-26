@@ -94,8 +94,13 @@ console.log('\n== 2. ANALYTICS EDGE CASES ==')
   check('expensesByDay: "15xyz" now dropped (strict day validation)', byDay[14] === 0, `day15=${byDay[14]}`)
   check('expensesByDay: "abc"/"32"/"00"/""/"15xyz" dropped, only 3+03 count', byDay.reduce((s, v) => s + v, 0) === 90, `sum=${byDay.reduce((s, v) => s + v, 0)}`)
   const avg = averageDailySpend(weird)
-  check('averageDailySpend: elapsedDays ignores invalid day "32" (15 days)', avg.elapsedDays === 15, `elapsedDays=${avg.elapsedDays}`)
-  check('averageDailySpend: avg = 280/15 = $18.67', Math.abs(avg.avg - 280 / 15) < 0.001, `avg=${avg.avg}`)
+  // Round 3: only the valid-day rows ('3' = 40, '03' = 50) count, so
+  // elapsedDays is 3 and avg is 90/3 = 30 — consistent with
+  // expensesByDay, whose sum is also 90. The old 280/15 expectation
+  // divided the FULL total (including invalid-date rows) by a
+  // parseInt day count, which overstated the daily burn.
+  check('averageDailySpend: elapsedDays counts only valid days (3)', avg.elapsedDays === 3, `elapsedDays=${avg.elapsedDays}`)
+  check('averageDailySpend: avg = 90/3 = $30 (agrees with expensesByDay)', Math.abs(avg.avg - 30) < 0.001, `avg=${avg.avg}`)
   // NaN / Infinity / huge amounts in state (corrupt storage) — now guarded to 0
   check('totalIncome with NaN amount = 0 (was $NaN)', totalIncome([tx({ type: 'Income', amount: NaN })]) === 0)
   check('totalExpenses with NaN amount = 0', totalExpenses([tx({ amount: NaN })]) === 0)
@@ -293,19 +298,20 @@ console.log('\n== 8. STORE — loadInitial (verbatim extraction) ==')
     setItem: () => {},
   })
   // Import the real validation helpers for the extracted closure.
-  const { isValidMonth, sanitizeAmount, sanitizeDay, safeInt, safeMoney, safeNumber, safeString } = await import('../src/utils/validation')
+  const { isValidMonth, sanitizeAmount, sanitizeDay, safeInt, safeMoney, safeNonNegative, safeNumber, safeString } = await import('../src/utils/validation')
   const { isSupportedCurrency } = await import('../src/data/currencies')
+  const { uid } = await import('../src/utils/format')
   const load = (raw: string | null, throwing = false) => {
     const fn = new Function(
       'localStorage', 'demoData', 'STORAGE_KEY', 'LANGUAGE_CODES', 'PAYMENT_METHODS',
       'isValidMonth', 'isSupportedCurrency', 'sanitizeAmount', 'sanitizeDay',
-      'safeInt', 'safeMoney', 'safeNumber', 'safeString',
+      'safeInt', 'safeMoney', 'safeNonNegative', 'safeNumber', 'safeString', 'uid',
       `${loadSrc}; return loadInitial();`,
     )
     return fn(
       makeLS(raw, throwing), demoData, 'monthly-budget-planner-v1', LANGUAGE_CODES,
       PAYMENT_METHODS, isValidMonth, isSupportedCurrency, sanitizeAmount, sanitizeDay,
-      safeInt, safeMoney, safeNumber, safeString,
+      safeInt, safeMoney, safeNonNegative, safeNumber, safeString, uid,
     )
   }
   const good = load(JSON.stringify(demoData()))

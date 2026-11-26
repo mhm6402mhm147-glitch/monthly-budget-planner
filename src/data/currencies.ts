@@ -52,7 +52,16 @@ const FIXED_RATES: Record<CurrencyCode, number> = Object.fromEntries(
 let liveRates: Partial<Record<CurrencyCode, number>> | null = null
 
 export function setLiveRates(rates: Partial<Record<CurrencyCode, number>> | null): void {
-  liveRates = rates
+  if (!rates || typeof rates !== 'object') { liveRates = null; return }
+  // Only finite, positive, known-code rates are kept: a live payload
+  // with 1e999 parses to Infinity, and Infinity used to reach the UI
+  // as "€∞" through rateFor.
+  const clean: Partial<Record<CurrencyCode, number>> = {}
+  for (const code of CURRENCIES.map((c) => c.code)) {
+    const v = (rates as Record<string, unknown>)[code]
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 1e7) clean[code] = v
+  }
+  liveRates = clean
 }
 
 export function getLiveRates(): Partial<Record<CurrencyCode, number>> | null {
@@ -61,7 +70,7 @@ export function getLiveRates(): Partial<Record<CurrencyCode, number>> | null {
 
 export function rateFor(code: CurrencyCode): number {
   const live = liveRates?.[code]
-  if (typeof live === 'number' && live > 0) return live
+  if (typeof live === 'number' && Number.isFinite(live) && live > 0) return live
   return FIXED_RATES[code] ?? 1
 }
 
@@ -86,8 +95,10 @@ export function isSupportedCurrency(code: unknown): code is CurrencyCode {
  */
 export function formatCurrency(amountUsd: number, code: CurrencyCode): string {
   const safeCode: CurrencyCode = isSupportedCurrency(code) ? code : 'USD'
-  const safeAmount = typeof amountUsd === 'number' && Number.isFinite(amountUsd) ? amountUsd : 0
-  const converted = convertFromUsd(safeAmount, safeCode)
+  let safeAmount = typeof amountUsd === 'number' && Number.isFinite(amountUsd) ? amountUsd : 0
+  if (safeAmount === 0) safeAmount = 0 // normalise -0 so it never renders "-$0.00"
+  let converted = convertFromUsd(safeAmount, safeCode)
+  if (!Number.isFinite(converted)) converted = safeAmount // defensive: never format Infinity
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: safeCode,

@@ -18,7 +18,8 @@ export default function DebtPayoff() {
       </div>
       {state.debts.map((d) => {
         const paid = Math.max(0, d.target - d.remaining)
-        const pct = d.target > 0 ? (paid / d.target) * 100 : 0
+        // Capped 0..100: a negative remaining used to push the bar past 100%.
+        const pct = d.target > 0 ? Math.min(100, Math.max(0, (paid / d.target) * 100)) : 0
         return (
           <div className="card" key={d.id}>
             <div className="row" style={{ justifyContent: 'space-between' }}>

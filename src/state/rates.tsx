@@ -30,7 +30,10 @@ function pickRates(raw: unknown): Partial<Record<CurrencyCode, number>> | null {
   const out: Partial<Record<CurrencyCode, number>> = {}
   for (const code of CODES) {
     const v = rates[code]
-    if (typeof v === 'number' && v > 0) out[code] = v
+    // Finite only: a payload rate of 1e999 parses to Infinity, and
+    // Infinity used to pass the `v > 0` check and reach the UI as "€∞".
+    // Rates above 1e7 per USD are not real exchange rates either.
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 1e7) out[code] = v
   }
   out.USD = 1
   return Object.keys(out).length > 1 ? out : null
@@ -75,7 +78,15 @@ function readCache(): CachedRates | null {
     if (!raw) return null
     const parsed = JSON.parse(raw) as CachedRates
     if (!parsed?.rates || !parsed.fetchedAt) return null
-    return parsed
+    // A corrupt fetchedAt ("garbage") used to pass through and become
+    // an Invalid Date in Settings ("last update: Invalid Date", and the
+    // stale check silently treated it as fresh). Rates are re-validated
+    // through pickRates so a hand-edited cache can't inject Infinity.
+    const when = new Date(parsed.fetchedAt)
+    if (Number.isNaN(when.getTime())) return null
+    const rates = pickRates({ rates: parsed.rates })
+    if (!rates) return null
+    return { rates, fetchedAt: when.toISOString() }
   } catch {
     return null
   }

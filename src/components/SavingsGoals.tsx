@@ -21,7 +21,8 @@ export default function SavingsGoals() {
         <div className="kpi gold"><div className="label">{t(lang, 'challenge')}</div><div className="value">{formatMoney(challengeDone, currency)} / {formatMoney(challengeTotal, currency)}</div></div>
       </div>
       {state.goals.map((g) => {
-        const pct = g.target > 0 ? Math.min(100, (g.saved / g.target) * 100) : 0
+        // Floored at 0: a negative saved amount used to give a negative bar width.
+        const pct = g.target > 0 ? Math.min(100, Math.max(0, (g.saved / g.target) * 100)) : 0
         return (
           <div className="card" key={g.id}>
             <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -48,9 +49,9 @@ export default function SavingsGoals() {
               key={w.week}
               className={w.done ? 'done' : ''}
               onClick={() => dispatch({ type: 'TOGGLE_CHALLENGE_WEEK', week: w.week })}
-              title={`${t(lang, 'week')} ${w.week}: ${formatMoney(w.amount, currency)}`}
+              title={`${t(lang, 'week')} ${w.week}: ${formatMoney(safeMoney(w.amount), currency)}`}
             >
-              {w.week} · ${w.amount}
+              {w.week} · ${safeMoney(w.amount)}
             </button>
           ))}
         </div>

@@ -6,9 +6,10 @@ import { isSupportedCurrency, type CurrencyCode } from '../data/currencies'
 import { LANGS } from '../i18n/translations'
 import { demoData } from '../data/demoData'
 import {
-  isValidMonth, sanitizeAmount, sanitizeDay, safeInt, safeMoney, safeNumber,
+  isValidMonth, sanitizeAmount, sanitizeDay, safeInt, safeNonNegative, safeNumber,
   safeString,
 } from '../utils/validation'
+import { uid } from '../utils/format'
 
 export const STORAGE_KEY = 'monthly-budget-planner-v1'
 
@@ -39,7 +40,7 @@ function sanitizeTransaction(raw: unknown, month: string): Transaction | null {
     ? raw.exchange_rate
     : 1
   return {
-    id: safeString(raw.id) || `tx-${Math.random().toString(36).slice(2, 10)}`,
+    id: safeString(raw.id) || uid(),
     name: safeString(raw.name),
     type: raw.type === 'Income' ? 'Income' : 'Expense',
     amount,
@@ -51,6 +52,74 @@ function sanitizeTransaction(raw: unknown, month: string): Transaction | null {
     payment_method: PAYMENT_METHODS.has(safeString(raw.payment_method))
       ? (raw.payment_method as Transaction['payment_method'])
       : 'Cash',
+  }
+}
+
+/** Sanitise one bill; null when it must be dropped (bad amount). */
+function sanitizeBill(raw: unknown): Bill | null {
+  if (!isObject(raw)) return null
+  const amount = safeNonNegative(raw.amount)
+  if (amount <= 0) return null
+  return {
+    id: safeString(raw.id) || uid(),
+    name: safeString(raw.name),
+    amount,
+    dueDay: safeInt(raw.dueDay, 1, 31, 1),
+    category: safeString(raw.category),
+    paid: raw.paid === true,
+  }
+}
+
+/** Sanitise one subscription; null when it must be dropped. */
+function sanitizeSubscription(raw: unknown): Subscription | null {
+  if (!isObject(raw)) return null
+  const amount = safeNonNegative(raw.amount)
+  if (amount <= 0) return null
+  return {
+    id: safeString(raw.id) || uid(),
+    name: safeString(raw.name),
+    amount,
+    cycle: raw.cycle === 'Yearly' ? 'Yearly' : 'Monthly',
+    category: safeString(raw.category),
+  }
+}
+
+/** Sanitise one debt; null when it has no usable id. */
+function sanitizeDebt(raw: unknown): Debt | null {
+  if (!isObject(raw)) return null
+  const id = safeString(raw.id)
+  if (!id) return null
+  return {
+    id,
+    name: safeString(raw.name),
+    remaining: safeNonNegative(raw.remaining),
+    target: safeNonNegative(raw.target),
+    interestRate: Math.min(100, Math.max(0, safeNumber(raw.interestRate))),
+  }
+}
+
+/** Sanitise one savings goal; null when it has no usable id. */
+function sanitizeGoal(raw: unknown): Goal | null {
+  if (!isObject(raw)) return null
+  const id = safeString(raw.id)
+  if (!id) return null
+  return {
+    id,
+    name: safeString(raw.name),
+    saved: safeNonNegative(raw.saved),
+    target: safeNonNegative(raw.target),
+  }
+}
+
+/** Sanitise one grocery item; null when it must be dropped. */
+function sanitizeGrocery(raw: unknown): GroceryItem | null {
+  if (!isObject(raw)) return null
+  return {
+    id: safeString(raw.id) || uid(),
+    name: safeString(raw.name),
+    qty: safeInt(raw.qty, 1, 9999, 1),
+    amount: safeNonNegative(raw.amount),
+    bought: raw.bought === true,
   }
 }
 
@@ -76,14 +145,28 @@ type Action =
   | { type: 'CLEAR_ALL' }
 
 function reducer(state: AppState, action: Action): AppState {
+  // Every add/update payload is sanitised here, not just stored state:
+  // the reducer used to accept any dispatch payload verbatim, so one
+  // hostile action (NaN amount, object for a name, duplicate id) could
+  // poison totals and crash renders ("Objects are not valid as a React
+  // child"). Invalid payloads are dropped; the state is unchanged.
   switch (action.type) {
-    case 'ADD_TRANSACTION':
-      return { ...state, transactions: [...state.transactions, action.tx] }
-    case 'UPDATE_TRANSACTION':
+    case 'ADD_TRANSACTION': {
+      const tx = sanitizeTransaction(action.tx, state.month)
+      if (!tx) return state
+      // Duplicate ids break React keys and make UPDATE/DELETE hit
+      // several rows at once — give a fresh id instead.
+      if (state.transactions.some((t) => t.id === tx.id)) tx.id = uid()
+      return { ...state, transactions: [...state.transactions, tx] }
+    }
+    case 'UPDATE_TRANSACTION': {
+      const tx = sanitizeTransaction(action.tx, state.month)
+      if (!tx) return state
       return {
         ...state,
-        transactions: state.transactions.map((t) => (t.id === action.tx.id ? action.tx : t)),
+        transactions: state.transactions.map((t) => (t.id === tx.id ? tx : t)),
       }
+    }
     case 'DELETE_TRANSACTION':
       return { ...state, transactions: state.transactions.filter((t) => t.id !== action.id) }
     case 'TOGGLE_BILL_PAID':
@@ -91,24 +174,38 @@ function reducer(state: AppState, action: Action): AppState {
         ...state,
         bills: state.bills.map((b) => (b.id === action.id ? { ...b, paid: !b.paid } : b)),
       }
-    case 'ADD_BILL':
-      return { ...state, bills: [...state.bills, action.bill] }
+    case 'ADD_BILL': {
+      const bill = sanitizeBill(action.bill)
+      if (!bill) return state
+      if (state.bills.some((b) => b.id === bill.id)) bill.id = uid()
+      return { ...state, bills: [...state.bills, bill] }
+    }
     case 'DELETE_BILL':
       return { ...state, bills: state.bills.filter((b) => b.id !== action.id) }
-    case 'ADD_SUBSCRIPTION':
-      return { ...state, subscriptions: [...state.subscriptions, action.sub] }
+    case 'ADD_SUBSCRIPTION': {
+      const sub = sanitizeSubscription(action.sub)
+      if (!sub) return state
+      if (state.subscriptions.some((s) => s.id === sub.id)) sub.id = uid()
+      return { ...state, subscriptions: [...state.subscriptions, sub] }
+    }
     case 'DELETE_SUBSCRIPTION':
       return { ...state, subscriptions: state.subscriptions.filter((s) => s.id !== action.id) }
-    case 'UPDATE_DEBT':
+    case 'UPDATE_DEBT': {
+      const debt = sanitizeDebt(action.debt)
+      if (!debt) return state
       return {
         ...state,
-        debts: state.debts.map((d) => (d.id === action.debt.id ? action.debt : d)),
+        debts: state.debts.map((d) => (d.id === debt.id ? debt : d)),
       }
-    case 'UPDATE_GOAL':
+    }
+    case 'UPDATE_GOAL': {
+      const goal = sanitizeGoal(action.goal)
+      if (!goal) return state
       return {
         ...state,
-        goals: state.goals.map((g) => (g.id === action.goal.id ? action.goal : g)),
+        goals: state.goals.map((g) => (g.id === goal.id ? goal : g)),
       }
+    }
     case 'TOGGLE_CHALLENGE_WEEK':
       return {
         ...state,
@@ -123,8 +220,12 @@ function reducer(state: AppState, action: Action): AppState {
           g.id === action.id ? { ...g, bought: !g.bought } : g,
         ),
       }
-    case 'ADD_GROCERY':
-      return { ...state, groceries: [...state.groceries, action.item] }
+    case 'ADD_GROCERY': {
+      const item = sanitizeGrocery(action.item)
+      if (!item) return state
+      if (state.groceries.some((g) => g.id === item.id)) item.id = uid()
+      return { ...state, groceries: [...state.groceries, item] }
+    }
     case 'SET_LANGUAGE':
       return LANGUAGE_CODES.has(action.language)
         ? { ...state, settings: { ...state.settings, language: action.language } }
@@ -186,29 +287,29 @@ function loadInitial(): AppState {
       month,
       transactions,
       budgets: validList(parsed.budgets, demo.budgets).map((b: any) => ({
-        id: safeString(b.id), name: safeString(b.name), amount: safeMoney(b.amount),
+        id: safeString(b.id), name: safeString(b.name), amount: safeNonNegative(b.amount),
       })),
       bills: validList(parsed.bills, demo.bills).map((b: any) => ({
-        id: safeString(b.id), name: safeString(b.name), amount: safeMoney(b.amount),
+        id: safeString(b.id), name: safeString(b.name), amount: safeNonNegative(b.amount),
         dueDay: safeInt(b.dueDay, 1, 31, 1), category: safeString(b.category),
         paid: b.paid === true,
       })),
       subscriptions: validList(parsed.subscriptions, demo.subscriptions).map((s: any) => ({
-        id: safeString(s.id), name: safeString(s.name), amount: safeMoney(s.amount),
+        id: safeString(s.id), name: safeString(s.name), amount: safeNonNegative(s.amount),
         cycle: s.cycle === 'Yearly' ? 'Yearly' : 'Monthly',
         category: safeString(s.category),
       })),
       debts: validList(parsed.debts, demo.debts).map((d: any) => ({
         id: safeString(d.id), name: safeString(d.name),
-        remaining: safeMoney(d.remaining), target: safeMoney(d.target),
-        interestRate: safeNumber(d.interestRate),
+        remaining: safeNonNegative(d.remaining), target: safeNonNegative(d.target),
+        interestRate: Math.min(100, Math.max(0, safeNumber(d.interestRate))),
       })),
       goals: validList(parsed.goals, demo.goals).map((g: any) => ({
         id: safeString(g.id), name: safeString(g.name),
-        saved: safeMoney(g.saved), target: safeMoney(g.target),
+        saved: safeNonNegative(g.saved), target: safeNonNegative(g.target),
       })),
       assets: validList(parsed.assets, demo.assets).map((a: any) => ({
-        id: safeString(a.id), name: safeString(a.name), amount: safeMoney(a.amount),
+        id: safeString(a.id), name: safeString(a.name), amount: safeNonNegative(a.amount),
         kind: a.kind === 'Liability' ? 'Liability' : 'Asset',
       })),
       meals: validList(parsed.meals, demo.meals).map((m: any) => ({
@@ -218,11 +319,11 @@ function loadInitial(): AppState {
       })),
       groceries: validList(parsed.groceries, demo.groceries).map((g: any) => ({
         id: safeString(g.id), name: safeString(g.name),
-        qty: Math.max(1, safeInt(g.qty, 1, 9999, 1)), amount: safeMoney(g.amount),
+        qty: Math.max(1, safeInt(g.qty, 1, 9999, 1)), amount: safeNonNegative(g.amount),
         bought: g.bought === true,
       })),
       challengeWeeks: validList(parsed.challengeWeeks, demo.challengeWeeks).map((w: any) => ({
-        week: safeInt(w.week, 1, 52, 1), amount: safeMoney(w.amount), done: w.done === true,
+        week: safeInt(w.week, 1, 52, 1), amount: safeNonNegative(w.amount), done: w.done === true,
       })),
       settings: {
         language: LANGUAGE_CODES.has(settingsRaw.language as Language)

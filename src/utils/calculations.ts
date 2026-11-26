@@ -12,11 +12,16 @@ import { isValidDay, MAX_AMOUNT, safeMoney } from './validation'
 export function toUsdCents(amountUsd: number): number {
   if (typeof amountUsd !== 'number' || !Number.isFinite(amountUsd)) return 0
   if (Math.abs(amountUsd) > MAX_AMOUNT) return 0
-  return Math.round(amountUsd * 100)
+  const cents = Math.round(amountUsd * 100)
+  return cents === 0 ? 0 : cents // normalise -0 to 0
 }
 
 export function fromUsdCents(cents: number): number {
-  return cents / 100
+  // Total: BigInt / Symbol / strings used to throw TypeError here
+  // (cents / 100 coerces). Non-numbers and non-finite values are 0.
+  if (typeof cents !== 'number' || !Number.isFinite(cents)) return 0
+  const v = cents / 100
+  return v === 0 ? 0 : v
 }
 
 function sumCents(transactions: Transaction[], type?: Transaction['type']): number {
@@ -104,25 +109,35 @@ export function challengeSaved(weeks: { amount: number; done: boolean }[]): numb
  *  Only real days count: "32", "00", "abc" and "" are ignored, so
  *  this and averageDailySpend can never disagree about elapsed days. */
 export function expensesByDay(transactions: Transaction[], daysInMonth = 30): number[] {
-  const days = Array.from({ length: daysInMonth }, () => 0)
+  // Sum in integer cents, exactly like totalExpenses: the old raw
+  // `t.amount` accumulation NaN-poisoned the array on one bad row and
+  // drifted from the totals on sub-cent amounts (0.005 showed as
+  // 0.005 here but 0.01 in totalExpenses).
+  const cents = Array.from({ length: daysInMonth }, () => 0)
   for (const t of transactions) {
     if (t.type !== 'Expense') continue
     if (!isValidDay(t.date, t.month ?? '2026-11')) continue
     const day = parseInt(t.date, 10)
-    if (day >= 1 && day <= daysInMonth) days[day - 1] += t.amount
+    if (day >= 1 && day <= daysInMonth) cents[day - 1] += toUsdCents(t.amount)
   }
-  return days
+  return cents.map(fromUsdCents)
 }
 
 /** Average daily expense, using the latest day that has a transaction.
- *  Only valid days (1-31) count as elapsed days. */
+ *  Only real days of the transaction's month count as elapsed days:
+ *  "15xyz" used to count as day 15 and "31" counted in February.
+ *  The numerator is the sum of the same valid-day rows, so
+ *  avg × elapsedDays always equals sum(expensesByDay) — the old code
+ *  divided the FULL total (including invalid-date rows) by the
+ *  valid-day count, which overstated the daily burn. */
 export function averageDailySpend(transactions: Transaction[]): { avg: number; elapsedDays: number } {
-  const expenseDays = transactions
-    .filter((t) => t.type === 'Expense')
-    .map((t) => parseInt(t.date, 10))
-    .filter((d) => Number.isFinite(d) && d >= 1 && d <= 31)
+  const valid = transactions.filter(
+    (t) => t.type === 'Expense' && isValidDay(t.date, t.month ?? '2026-11'),
+  )
+  const expenseDays = valid.map((t) => parseInt(t.date, 10))
   const elapsedDays = expenseDays.length ? Math.max(...expenseDays) : 0
-  const avg = elapsedDays > 0 ? totalExpenses(transactions) / elapsedDays : 0
+  const totalCents = valid.reduce((s, t) => s + toUsdCents(t.amount), 0)
+  const avg = elapsedDays > 0 ? fromUsdCents(totalCents) / elapsedDays : 0
   return { avg, elapsedDays }
 }
 

@@ -61,6 +61,15 @@ export function safeMoney(value: unknown): number {
   return Math.round(value * 100) / 100
 }
 
+/**
+ * Coerce a money field to a safe NON-NEGATIVE amount (0 on garbage or
+ * negatives). safeMoney alone lets -5 through, so stored bills, debts,
+ * goals and grocery amounts used to survive loadInitial as negatives.
+ */
+export function safeNonNegative(value: unknown): number {
+  return Math.max(0, safeMoney(value))
+}
+
 /** Coerce to a safe finite number, 0 on garbage. */
 export function safeNumber(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0

@@ -77,7 +77,8 @@ export default function Transactions() {
       type: form.type,
       amount,
       category: form.category,
-      date: form.date,
+      // Zero-pad: the number input returns "3", but dates are stored "03" everywhere else.
+      date: form.date.padStart(2, '0'),
       month: state.month,
       currency,
       exchange_rate: rate,

@@ -17,7 +17,7 @@ export default function Subscriptions() {
     e.preventDefault()
     const amount = Number(form.amount)
     if (!form.name.trim() || !Number.isFinite(amount) || amount <= 0 || amount > MAX_AMOUNT) return
-    dispatch({ type: 'ADD_SUBSCRIPTION', sub: { id: uid(), ...form, amount } })
+    dispatch({ type: 'ADD_SUBSCRIPTION', sub: { id: uid(), ...form, name: form.name.trim(), amount } })
     setShowForm(false)
   }
 
