@@ -1,0 +1,140 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { setLiveRates, type CurrencyCode } from '../data/currencies'
+
+export const RATES_CACHE_KEY = 'monthly-budget-planner-rates-v1'
+const ONE_HOUR_MS = 60 * 60 * 1000
+
+const CODES: CurrencyCode[] = [
+  'USD', 'EUR', 'GBP', 'PKR', 'INR', 'AED', 'CAD', 'AUD',
+  'JPY', 'CNY', 'SAR', 'TRY', 'BDT', 'NGN', 'KES',
+]
+
+export type RatesSource = 'live' | 'cached' | 'fixed'
+
+export interface RatesStatus {
+  source: RatesSource
+  updatedAt: Date | null
+  loading: boolean
+  refresh: () => Promise<void>
+}
+
+interface CachedRates {
+  rates: Partial<Record<CurrencyCode, number>>
+  fetchedAt: string
+}
+
+function pickRates(raw: unknown): Partial<Record<CurrencyCode, number>> | null {
+  if (!raw || typeof raw !== 'object') return null
+  const rates = (raw as { rates?: Record<string, unknown> }).rates
+  if (!rates || typeof rates !== 'object') return null
+  const out: Partial<Record<CurrencyCode, number>> = {}
+  for (const code of CODES) {
+    const v = rates[code]
+    if (typeof v === 'number' && v > 0) out[code] = v
+  }
+  out.USD = 1
+  return Object.keys(out).length > 1 ? out : null
+}
+
+async function fetchLiveRates(): Promise<Partial<Record<CurrencyCode, number>>> {
+  // Primary: open.er-api.com — free, no key.
+  try {
+    const res = await fetch('https://open.er-api.com/v6/latest/USD')
+    if (res.ok) {
+      const picked = pickRates(await res.json())
+      if (picked) return picked
+    }
+  } catch {
+    // fall through to the fallback source
+  }
+  // Fallback: Frankfurter — free, no key.
+  const res = await fetch('https://api.frankfurter.app/latest?from=USD')
+  if (!res.ok) throw new Error(`Frankfurter request failed: ${res.status}`)
+  const picked = pickRates(await res.json())
+  if (!picked) throw new Error('No usable rates in Frankfurter response')
+  return picked
+}
+
+function readCache(): CachedRates | null {
+  try {
+    const raw = localStorage.getItem(RATES_CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as CachedRates
+    if (!parsed?.rates || !parsed.fetchedAt) return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+const RatesContext = createContext<RatesStatus>({
+  source: 'fixed',
+  updatedAt: null,
+  loading: false,
+  refresh: async () => {},
+})
+
+export function RatesProvider({ children }: { children: ReactNode }) {
+  const [source, setSource] = useState<RatesSource>('fixed')
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
+  const [loading, setLoading] = useState(false)
+  const fetching = useRef(false)
+
+  const refresh = useCallback(async (force = false) => {
+    if (fetching.current) return
+    const cached = readCache()
+    if (!force && cached) {
+      const age = Date.now() - new Date(cached.fetchedAt).getTime()
+      if (age < ONE_HOUR_MS) {
+        // Fresh enough — use the cached live rates, no network call.
+        setLiveRates(cached.rates)
+        setSource('cached')
+        setUpdatedAt(new Date(cached.fetchedAt))
+        return
+      }
+    }
+    fetching.current = true
+    setLoading(true)
+    try {
+      const rates = await fetchLiveRates()
+      const fetchedAt = new Date()
+      setLiveRates(rates)
+      try {
+        localStorage.setItem(RATES_CACHE_KEY, JSON.stringify({ rates, fetchedAt: fetchedAt.toISOString() }))
+      } catch {
+        // storage unavailable — live rates still work in memory
+      }
+      setSource('live')
+      setUpdatedAt(fetchedAt)
+    } catch {
+      // Offline / fetch failed: fall back to cached rates if we have them,
+      // otherwise to the fixed table in currencies.ts.
+      if (cached) {
+        setLiveRates(cached.rates)
+        setSource('cached')
+        setUpdatedAt(new Date(cached.fetchedAt))
+      } else {
+        setLiveRates(null)
+        setSource('fixed')
+        setUpdatedAt(null)
+      }
+    } finally {
+      setLoading(false)
+      fetching.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  const value = useMemo<RatesStatus>(
+    () => ({ source, updatedAt, loading, refresh: () => refresh(true) }),
+    [source, updatedAt, loading, refresh],
+  )
+  return <RatesContext.Provider value={value}>{children}</RatesContext.Provider>
+}
+
+export function useRates(): RatesStatus {
+  return useContext(RatesContext)
+}

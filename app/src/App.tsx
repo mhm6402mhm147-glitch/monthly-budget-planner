@@ -1,0 +1,130 @@
+import { useEffect, useState } from 'react'
+import { useStore } from './state/store'
+import { RTL_LANGS, t } from './i18n/translations'
+import { useCurrency } from './hooks/useCurrency'
+import { netAmount } from './utils/calculations'
+import Dashboard from './components/Dashboard'
+import Transactions from './components/Transactions'
+import CategoryBudgets from './components/CategoryBudgets'
+import BillsTracker from './components/BillsTracker'
+import PaycheckPlanner from './components/PaycheckPlanner'
+import Subscriptions from './components/Subscriptions'
+import DebtPayoff from './components/DebtPayoff'
+import SavingsGoals from './components/SavingsGoals'
+import NetWorth from './components/NetWorth'
+import MealGrocery from './components/MealGrocery'
+import Settings from './components/Settings'
+
+export type Page =
+  | 'dashboard' | 'transactions' | 'budgets' | 'bills' | 'paycheck'
+  | 'subscriptions' | 'debt' | 'savings' | 'networth' | 'meal' | 'settings' | 'remaining'
+
+const MORE_PAGES: Page[] = ['budgets', 'bills', 'paycheck', 'subscriptions', 'debt', 'savings', 'networth', 'meal']
+
+const FOOTER_PAGES: { page: Page; icon: string }[] = [
+  { page: 'dashboard', icon: '🏠' },
+  { page: 'transactions', icon: '💳' },
+  { page: 'settings', icon: '⚙️' },
+  { page: 'remaining', icon: '💰' },
+]
+
+function pageLabel(lang: Parameters<typeof t>[0], page: Page): string {
+  switch (page) {
+    case 'dashboard': return t(lang, 'dashboard')
+    case 'transactions': return t(lang, 'transactions')
+    case 'budgets': return t(lang, 'categoryBudgets')
+    case 'bills': return t(lang, 'billsTracker')
+    case 'paycheck': return t(lang, 'paycheckPlanner')
+    case 'subscriptions': return t(lang, 'subscriptions')
+    case 'debt': return t(lang, 'debtPayoff')
+    case 'savings': return t(lang, 'savingsGoals')
+    case 'networth': return t(lang, 'netWorth')
+    case 'meal': return t(lang, 'mealGrocery')
+    case 'settings': return t(lang, 'settings')
+    case 'remaining': return t(lang, 'remainingBudget')
+  }
+}
+
+export default function App() {
+  const { state } = useStore()
+  const lang = state.settings.language
+  const [page, setPage] = useState<Page>('dashboard')
+  const [menuOpen, setMenuOpen] = useState(false)
+  const remaining = netAmount(state.transactions)
+  const { format: fmt } = useCurrency()
+
+  useEffect(() => {
+    document.documentElement.lang = lang
+    document.documentElement.dir = RTL_LANGS.has(lang) ? 'rtl' : 'ltr'
+  }, [lang])
+
+  function go(p: Page) {
+    setPage(p)
+    setMenuOpen(false)
+    window.scrollTo({ top: 0 })
+  }
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div>
+          <h1>{t(lang, 'appTitle')}</h1>
+          <p className="tagline">{t(lang, 'tagline')}</p>
+        </div>
+        <div className="spacer" />
+        <div className="dropdown">
+          <button onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen}>
+            ☰ {t(lang, 'moreSections')} ▾
+          </button>
+          {menuOpen && (
+            <div className="dropdown-menu">
+              {MORE_PAGES.map((p) => (
+                <button key={p} onClick={() => go(p)}>{pageLabel(lang, p)}</button>
+              ))}
+            </div>
+          )}
+        </div>
+      </header>
+
+      <main>
+        {page === 'dashboard' && <Dashboard />}
+        {page === 'transactions' && <Transactions />}
+        {page === 'budgets' && <CategoryBudgets />}
+        {page === 'bills' && <BillsTracker />}
+        {page === 'paycheck' && <PaycheckPlanner />}
+        {page === 'subscriptions' && <Subscriptions />}
+        {page === 'debt' && <DebtPayoff />}
+        {page === 'savings' && <SavingsGoals />}
+        {page === 'networth' && <NetWorth />}
+        {page === 'meal' && <MealGrocery />}
+        {page === 'settings' && <Settings />}
+        {page === 'remaining' && (
+          <div>
+            <h2 className="page-title">{t(lang, 'remainingBudget')}</h2>
+            <div className="kpi-grid">
+              <div className="kpi gold">
+                <div className="label">{t(lang, 'remainingBudget')}</div>
+                <div className="value">{fmt(remaining)}</div>
+              </div>
+            </div>
+            <div className="card">
+              <p>{t(lang, 'income')}: {fmt(state.transactions.filter((tx) => tx.type === 'Income').reduce((s, tx) => s + tx.amount, 0))}</p>
+              <p>{t(lang, 'expenses')}: {fmt(state.transactions.filter((tx) => tx.type === 'Expense').reduce((s, tx) => s + tx.amount, 0))}</p>
+              <p><strong>{t(lang, 'net')}: {fmt(remaining)}</strong></p>
+            </div>
+          </div>
+        )}
+      </main>
+
+      <footer className="footer">
+        {FOOTER_PAGES.map(({ page: p, icon }) => (
+          <button key={p} className={page === p ? 'active' : ''} onClick={() => go(p)}>
+            <span className="icon">{icon}</span>
+            <span>{pageLabel(lang, p)}</span>
+            {p === 'remaining' && <span className="amount">{fmt(remaining)}</span>}
+          </button>
+        ))}
+      </footer>
+    </div>
+  )
+}
