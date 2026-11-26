@@ -6,6 +6,7 @@ from math import isfinite
 from time import time
 import json
 import requests
+import sqlite3
 
 PRIMARY = "https://open.er-api.com/v6/latest/USD"
 FALLBACK = "https://api.frankfurter.app/latest?from=USD"
@@ -49,12 +50,15 @@ def _is_number(value):
 def _valid_quote(quote):
     """A stored quote is only usable if it is a dict with a numeric
     positive rate and a numeric timestamp. Anything else is treated as
-    corrupt and falls back to the fixed rates (see B1)."""
+    corrupt and falls back to the fixed rates (see B1). The timestamp
+    must also be in a sane range: a huge stored value used to reach
+    datetime.fromtimestamp() and raise OSError, crashing startup (R3-1)."""
     return (
         isinstance(quote, dict)
         and _is_number(quote.get("rate"))
         and quote["rate"] > 0
         and _is_number(quote.get("updated"))
+        and 0 <= quote["updated"] <= 4102444800  # 1970-01-01 .. 2100-01-01
     )
 
 
@@ -75,21 +79,41 @@ class Rates:
         updated = state.get("updated")
         updated = updated if _is_number(updated) else None
         attempt = state.get("attempt")
-        attempt = attempt if _is_number(attempt) else 0
+        # NaN is a float, so _is_number alone is not enough: a NaN
+        # attempt would make retry NaN and crash timedelta() in the
+        # settings screen (R3-2).
+        attempt = attempt if _is_number(attempt) and isfinite(attempt) else 0
         live = bool(
             quote
             and state.get("outcome") == "success"
             and quote["updated"] == updated
         )
+        # A stored attempt far in the future used to produce a retry
+        # of ~10**18 seconds, which crashed the settings screen in
+        # timedelta(seconds=retry) (R3-2). The cooldown is at most an
+        # hour, so clamp the retry to it.
+        retry = attempt + HOUR - time()
+        retry = 0 if retry <= 0 else HOUR if retry > HOUR else retry
         return {
             "rate": quote["rate"] if quote else FIXED.get(currency, 1),
             "live": live,
             "source": quote["source"] if quote else None,
             "time": datetime.fromtimestamp(quote["updated"]) if quote else None,
-            "retry": max(0, attempt + HOUR - time()),
+            "retry": retry,
         }
 
     def refresh(self):
+        try:
+            self._refresh()
+        except (sqlite3.Error, OSError) as exc:
+            # The database is locked or unwritable (second instance,
+            # backup running): keep the old rates and log it instead
+            # of raising into the background refresh task (R3-11).
+            from .applog import log_exception
+
+            log_exception(exc, "rates.refresh database", self.database.path)
+
+    def _refresh(self):
         now = time()
         with self.database.connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -113,9 +137,24 @@ class Rates:
             )
         for url, source in SOURCES:
             try:
-                response = requests.get(url, timeout=(4, 5))
+                # Stream the body with an overall deadline: the
+                # per-read timeout (4, 5) does not stop a server that
+                # dribbles one byte every few seconds, which used to
+                # hang refresh() indefinitely (R3-16). Real responses
+                # are a few KB; cap the body at 1 MB as well.
+                response = requests.get(url, timeout=(4, 5), stream=True)
                 response.raise_for_status()
-                data = response.json()
+                deadline = time() + 15
+                chunks = []
+                size = 0
+                for chunk in response.iter_content(chunk_size=65536):
+                    if time() > deadline:
+                        raise requests.Timeout("rate response too slow")
+                    size += len(chunk)
+                    if size > 1024 * 1024:
+                        raise ValueError("rate response too large")
+                    chunks.append(chunk)
+                data = json.loads(b"".join(chunks))
                 if (data.get("base_code") or data.get("base")) != "USD" or data.get(
                     "result", "success"
                 ) != "success":

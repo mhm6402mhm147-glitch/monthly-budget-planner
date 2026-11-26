@@ -28,6 +28,17 @@ class FakeResponse:
             raise ValueError("bad json")
         return self._payload
 
+    def iter_content(self, chunk_size=65536):
+        # Mimics requests.Response for the streamed read in
+        # Rates.refresh (R3-16): yields the JSON body in one chunk,
+        # or invalid bytes when json_error is set.
+        if self._json_error:
+            yield b"not json{"
+            return
+        body = (self._text.encode() if self._text is not None
+                else json.dumps(self._payload).encode())
+        yield body
+
 
 def good_payload():
     return {"result": "success", "base_code": "USD",
@@ -82,7 +93,7 @@ def test_refresh_timeout_falls_back(db, rates):
 def test_refresh_http500_tries_fallback_then_fails_softly(db, rates):
     calls = {"n": 0}
 
-    def get(url, timeout=None):
+    def get(url, timeout=None, **kwargs):
         calls["n"] += 1
         return FakeResponse(status=500)
 
@@ -93,7 +104,7 @@ def test_refresh_http500_tries_fallback_then_fails_softly(db, rates):
 
 
 def test_refresh_primary_bad_falls_through_to_fallback(db, rates):
-    def get(url, timeout=None):
+    def get(url, timeout=None, **kwargs):
         if "er-api" in url:
             return FakeResponse({"result": "error", "base_code": "USD", "rates": {}})
         return FakeResponse({"base": "USD",

@@ -20,10 +20,11 @@ mock `requests.get`.
 | `test_ui_dialogs.py` | Real dialog `on_click` handlers driven headlessly |
 | `test_startup.py` | Corrupt settings/DB, double start, default path |
 | `test_fuzz.py` | Random/malformed input into the pure functions (~2,400 cases) |
+| `test_round3.py` | Round 3: 100k-input fuzz, property checks, DB op sequences, storage abuse, 200-thread concurrency, two processes, UI sweep, 100k-row performance (49 tests) |
 
 ## Latest result (2026-11-27)
 
-**196 collected — 183 passed, 11 failed, 2 skipped.**
-The 11 failures are all real bugs in `src/`, documented in
-`../TEST_REPORT.md`. The 2 skips are read-only-filesystem tests that cannot
+**274 collected — 272 passed, 0 failed, 2 skipped.**
+All flaws found in rounds 1–3 are fixed and covered by tests; see
+`../TEST_REPORT.md` (§7–§9). The 2 skips are read-only-filesystem tests that cannot
 run as root (permission bits do not block root).

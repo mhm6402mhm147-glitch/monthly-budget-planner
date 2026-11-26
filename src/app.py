@@ -2,7 +2,7 @@
 
 import asyncio
 from datetime import date, datetime, timedelta
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
 import sqlite3
 
 import flet as ft
@@ -98,22 +98,55 @@ class Planner:
     def t(self, label, **values):
         return translate(self.language, label, **values)
 
+    def _format_money(self, value, currency):
+        """Format a Decimal amount in ``currency``.
+
+        Babel's format_currency quantizes with the default 28-digit
+        decimal context, so an absurd value (e.g. a grocery cost of
+        max-int qty x max-int unit price, ~10**37) used to raise
+        InvalidOperation and crash the screen (R3-5). Retry with a
+        wider context, and fall back to a plain string rather than
+        ever crashing on display.
+        """
+        try:
+            return format_currency(value, currency, locale=self.language)
+        except (InvalidOperation, ValueError, TypeError, OverflowError):
+            pass
+        try:
+            with localcontext() as ctx:
+                ctx.prec = 60
+                return format_currency(value, currency, locale=self.language)
+        except (InvalidOperation, ValueError, TypeError, OverflowError):
+            return f"{currency} {value:,.2f}"
+
     def money(self, cents):
         value = display_value(cents, self.quote["rate"])
         if self.currency == "USD" and cents % 100 == 0:
-            return format_currency(
-                value, "USD", "¤#,##0", locale=self.language, currency_digits=False
-            )
-        return format_currency(value, self.currency, locale=self.language)
+            try:
+                return format_currency(
+                    value, "USD", "¤#,##0", locale=self.language,
+                    currency_digits=False,
+                )
+            except (InvalidOperation, ValueError, TypeError, OverflowError):
+                return self._format_money(value, "USD")
+        return self._format_money(value, self.currency)
 
     def money_original(self, value, currency):
         """Format an amount as originally entered (a Decimal in its own
         currency), without the USD-cent round trip (B9)."""
-        if currency == "USD" and value == value.quantize(Decimal("1")):
-            return format_currency(
-                value, "USD", "¤#,##0", locale=self.language, currency_digits=False
-            )
-        return format_currency(value, currency, locale=self.language)
+        try:
+            whole = currency == "USD" and value == value.quantize(Decimal("1"))
+        except (InvalidOperation, ValueError, TypeError, OverflowError):
+            whole = False
+        if whole:
+            try:
+                return format_currency(
+                    value, "USD", "¤#,##0", locale=self.language,
+                    currency_digits=False,
+                )
+            except (InvalidOperation, ValueError, TypeError, OverflowError):
+                pass
+        return self._format_money(value, currency)
 
     def transaction_amount(self, row):
         """Display amount for a transaction row.
@@ -309,7 +342,11 @@ class Planner:
         return format_date(day, "MMM d", locale=self.language)
 
     def shift(self, offset):
-        proposed = month_shift(self.month, offset)
+        try:
+            proposed = month_shift(self.month, offset)
+        except ValueError:
+            # Shifting past 9998-12 / before 1000-01: stay put (R3-7).
+            return
         if 1000 <= int(proposed[:4]) <= 9998:
             self.month = proposed
             self.render()
@@ -487,7 +524,13 @@ class Planner:
 
     def confirm(self, message, callback, detail=None):
         def action(_):
-            callback()
+            try:
+                callback()
+            except sqlite3.Error as exc:
+                # Delete / reset while the database is locked or
+                # corrupt: log it and close the dialog instead of
+                # crashing the event handler (R3-11).
+                log_exception(exc, "confirm action", self.db.path)
             self.page.pop_dialog()
             self.render()
 
@@ -678,6 +721,13 @@ class Planner:
                 error.value = self.t("Unable to save. Check the values and try again.")
                 self.page.update()
                 return
+            except (sqlite3.DatabaseError, OverflowError) as exc:
+                # Corrupt database file, or a value too large for the
+                # database: same retryable error, no crash (R3-6/R3-11).
+                log_exception(exc, f"editor.save {table}", self.db.path)
+                error.value = self.t("Unable to save. Check the values and try again.")
+                self.page.update()
+                return
             if table in ("transactions", "meals", "paychecks"):
                 self.month = data["date"][:7]
             self.page.pop_dialog()
@@ -859,6 +909,10 @@ class Planner:
         entries = self.db.rows("transactions", self.month)
         income, expenses, net = totals(entries)
         listing = ft.Column(spacing=6)
+        # Rendering every matching row as Flet controls took ~4 s for
+        # 10,000 rows (R3-15). Paginate: 200 rows at a time, with a
+        # "Show more" button for the rest.
+        shown = {"limit": 200}
         search = ft.TextField(
             label=self.t("Search"),
             value=self.query,
@@ -887,11 +941,12 @@ class Planner:
                     )
                 )
             ]
+            visible = matches[: shown["limit"]]
             listing.controls = [
                 ft.Text(
                     self.t(
                         "{shown} of {all} transactions · Filtered net {net}",
-                        shown=len(matches),
+                        shown=len(visible),
                         all=len(entries),
                         net=self.money(totals(matches)[2]),
                     ),
@@ -899,7 +954,7 @@ class Planner:
                     size=12,
                 ),
                 *(
-                    [self.transaction_row(row) for row in matches]
+                    [self.transaction_row(row) for row in visible]
                     or [
                         self.note(
                             "No transactions match these filters."
@@ -909,12 +964,22 @@ class Planner:
                     ]
                 ),
             ]
+            if len(matches) > shown["limit"]:
+                def more(_):
+                    shown["limit"] += 200
+                    repaint()
+                    self.page.update()
+
+                listing.controls.append(
+                    ft.TextButton(self.t("Show more"), on_click=more)
+                )
 
         def changed(key, value):
             if key == "query":
                 self.query = value
             else:
                 self.filters[key] = value or ""
+            shown["limit"] = 200  # a new search/filter starts paginated
             repaint()
             listing.update()
 
@@ -1049,7 +1114,12 @@ class Planner:
             )
 
         def toggle(row):
-            self.db.toggle_bill(row["id"], self.month)
+            try:
+                self.db.toggle_bill(row["id"], self.month)
+            except sqlite3.Error as exc:
+                # Locked/corrupt database: log and stay put (R3-11).
+                log_exception(exc, "bills.toggle", self.db.path)
+                return
             self.render()
 
         lines = []
@@ -1262,6 +1332,11 @@ class Planner:
                     error.value = self.t("Unable to save. Check the values and try again.")
                     self.page.update()
                     return
+                except (sqlite3.DatabaseError, OverflowError) as exc:
+                    log_exception(exc, f"targets.adjust {table}", self.db.path)
+                    error.value = self.t("Unable to save. Check the values and try again.")
+                    self.page.update()
+                    return
                 self.page.pop_dialog()
                 self.render()
 
@@ -1360,7 +1435,12 @@ class Planner:
         progress = ft.ProgressBar(value=amount / target, color=TEAL, bgcolor="#E3ECE7")
 
         def toggle(week):
-            self.db.toggle_week(week)
+            try:
+                self.db.toggle_week(week)
+            except sqlite3.Error as exc:
+                # Locked/corrupt database: log and stay put (R3-11).
+                log_exception(exc, "challenge.toggle", self.db.path)
+                return
             updated = sum(self.db.weeks()) * 100
             summary.content.controls[0].controls[-1].value = self.money(updated)
             progress.value = updated / target
@@ -1471,9 +1551,16 @@ class Planner:
             )
 
         def toggle(row):
-            self.db.save(
-                "groceries", {**row, "bought": int(not row["bought"])}, row["id"]
-            )
+            try:
+                self.db.save(
+                    "groceries", {**row, "bought": int(not row["bought"])}, row["id"]
+                )
+            except (sqlite3.Error, ValueError) as exc:
+                # Locked/corrupt database (or a row that no longer
+                # validates): log and stay put instead of crashing the
+                # checkbox handler (R3-11).
+                log_exception(exc, "food.toggle", self.db.path)
+                return
             self.render()
 
         return [

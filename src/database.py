@@ -29,6 +29,30 @@ CSV_COLUMNS = (
 )
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_MONTH_RE = re.compile(r"^(\d{4})-(\d{2})$")
+
+# SQLite INTEGER columns are 64-bit: a larger Python int raises
+# OverflowError deep inside sqlite3 instead of a clean ValueError (R3-6).
+INT64_MIN = -(2**63)
+INT64_MAX = 2**63 - 1
+
+# Sanity bounds for values that are meaningless at personal-budget
+# scale but used to be accepted silently (R3-10): the largest real
+# per-USD exchange rate is well under 10^7, and no personal entry is
+# over a trillion units of any currency.
+MAX_EXCHANGE_RATE = 10**7
+MAX_ORIGINAL_AMOUNT = Decimal("1000000000000")
+
+
+def _valid_month(value):
+    """Strict YYYY-MM with year 1000-9998, or None if invalid."""
+    if not isinstance(value, str):
+        return None
+    match = _MONTH_RE.match(value)
+    if not match:
+        return None
+    year, number = int(match.group(1)), int(match.group(2))
+    return value if 1000 <= year <= 9998 and 1 <= number <= 12 else None
 
 
 def _valid_date(value):
@@ -83,6 +107,12 @@ def _validate_values(values):
                 raise ValueError(
                     f"{field} must be an integer, got {type(value).__name__}"
                 )
+            # SQLite INTEGER is 64-bit: a bigger Python int used to
+            # raise OverflowError from deep inside sqlite3 (R3-6).
+            if not INT64_MIN <= values[field] <= INT64_MAX:
+                raise ValueError(
+                    f"{field} is out of range: {values[field]!r}"
+                )
         elif field == "exchange_rate":
             if isinstance(value, bool) or not isinstance(
                 value, (int, float, Decimal)
@@ -91,11 +121,98 @@ def _validate_values(values):
                     f"exchange_rate must be a number, got {type(value).__name__}"
                 )
             rate = Decimal(str(value))
-            if not rate.is_finite() or rate <= 0:
+            if not rate.is_finite() or not 0 < rate <= MAX_EXCHANGE_RATE:
                 raise ValueError(
                     f"exchange_rate must be positive, got {value!r}"
                 )
             values[field] = float(rate)
+
+
+def _coerce_int(value):
+    """An integer field from the database: int, an integral float, or
+    a string of digits. Anything else is unparseable -> None."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if INT64_MIN <= value <= INT64_MAX else None
+    if isinstance(value, float) and value.is_integer():
+        return int(value) if INT64_MIN <= value <= INT64_MAX else None
+    if isinstance(value, str) and value.strip().lstrip("+-").isdigit():
+        try:
+            number = int(value)
+        except ValueError:
+            return None
+        return number if INT64_MIN <= number <= INT64_MAX else None
+    return None
+
+
+def _sanitize_row(table, row):
+    """Repair or reject one row read back from the database.
+
+    The app's own save() path can no longer write bad data, but a
+    hand-edited or legacy database can hold it: SQLite type affinity
+    lets TEXT land in an INTEGER column (CHECKs compare text as
+    greater than any number, so they do not stop it), and one bad row
+    used to crash the whole dashboard with TypeError (R3-4). Rows
+    that cannot be repaired are skipped and logged instead of
+    crashing the app; repairable values (an integral float, a digit
+    string) are coerced. Returns the cleaned dict, or None to skip.
+    """
+    row = dict(row)
+    fields = FIELDS[table]
+    if "amount_usd_cents" in fields:
+        cents = _coerce_int(row.get("amount_usd_cents"))
+        if cents is None or cents < 0:
+            return None
+        row["amount_usd_cents"] = cents
+    if "amount_original" in row:
+        original = row["amount_original"]
+        if original is not None:
+            if isinstance(original, bool) or not isinstance(
+                original, (int, float)
+            ):
+                row["amount_original"] = None
+            else:
+                try:
+                    amount = Decimal(str(original))
+                except (ValueError, ArithmeticError):
+                    row["amount_original"] = None
+                else:
+                    row["amount_original"] = (
+                        float(amount)
+                        if amount.is_finite() and 0 <= amount <= MAX_ORIGINAL_AMOUNT
+                        else None
+                    )
+    if "exchange_rate" in fields:
+        rate = row.get("exchange_rate")
+        if (
+            isinstance(rate, bool)
+            or not isinstance(rate, (int, float))
+            or not 0 < rate <= MAX_EXCHANGE_RATE
+            or rate != rate  # NaN
+            or rate in (float("inf"), float("-inf"))
+        ):
+            return None
+    if "date" in fields and _valid_date(row.get("date")) is None:
+        return None
+    if "month" in fields and _valid_month(row.get("month")) is None:
+        return None
+    if "type" in fields and row.get("type") not in ("Income", "Expense"):
+        return None
+    if "currency" in fields:
+        currency = row.get("currency")
+        if not isinstance(currency, str) or len(currency) != 3:
+            return None
+    for field in _INT_FIELDS & set(fields):
+        coerced = _coerce_int(row.get(field))
+        if coerced is None:
+            return None
+        row[field] = coerced
+    if "day" in fields and not 1 <= row["day"] <= 31:
+        return None
+    if "bought" in fields and row["bought"] not in (0, 1):
+        return None
+    return row
 
 
 def _int_cents(value):
@@ -107,12 +224,18 @@ def _int_cents(value):
     if isinstance(value, bool):
         raise ValueError("amount_usd_cents must be a number of cents")
     if isinstance(value, int):
-        return value
-    if isinstance(value, (float, Decimal)):
-        return int(
+        result = value
+    elif isinstance(value, (float, Decimal)):
+        result = int(
             Decimal(str(value)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
         )
-    raise ValueError("amount_usd_cents must be a number of cents")
+    else:
+        raise ValueError("amount_usd_cents must be a number of cents")
+    # SQLite INTEGER is 64-bit: 2**63 used to raise OverflowError from
+    # deep inside sqlite3 instead of a clean ValueError (R3-6).
+    if not INT64_MIN <= result <= INT64_MAX:
+        raise ValueError(f"amount_usd_cents is out of range: {value!r}")
+    return result
 
 FIELDS = {
     "transactions": (
@@ -224,9 +347,25 @@ def default_path():
 class Database:
     def __init__(self, path=None, month=None):
         self.path = Path(path or default_path())
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            # The parent directory cannot be created (e.g. it is a
+            # file): log and re-raise the original error (R3-3).
+            log_exception(exc, "cannot create database directory", self.path)
+            raise
         try:
             self._initialise(month)
+        except sqlite3.OperationalError as exc:
+            # The database cannot be opened/written (locked, disk
+            # full, path is a directory, symlink to /dev/null, ...).
+            # NOTE: OperationalError is a subclass of DatabaseError,
+            # so it must be caught first: a locked or unwritable file
+            # is NOT corrupt, and the old code backed it up (moved it
+            # aside) and re-seeded a fresh database — data loss (R3-3).
+            # Log and re-raise the original error instead.
+            log_exception(exc, "cannot open database", self.path)
+            raise
         except sqlite3.DatabaseError as exc:
             # Corrupt database file (truncated write, bad disk, random
             # bytes): keep a timestamped backup and start fresh with
@@ -320,13 +459,27 @@ class Database:
         clause = f"WHERE substr({month_col}, 1, 7) = ?" if month and month_col else ""
         order = "date DESC, id DESC" if "date" in cols else "id"
         with self.connect() as db:
-            return [
+            raw = [
                 dict(row)
                 for row in db.execute(
                     f"SELECT * FROM {table} {clause} ORDER BY {order}",
                     (month,) if clause else (),
                 )
             ]
+        # Drop (and log) rows a hand-edited or legacy database holds
+        # that the app cannot use, instead of crashing on them (R3-4).
+        cleaned = []
+        for row in raw:
+            fixed = _sanitize_row(table, row)
+            if fixed is None:
+                log_exception(
+                    ValueError(f"unusable row data: {row!r}"[:300]),
+                    f"skipping corrupt {table} row {row.get('id')}",
+                    self.path,
+                )
+            else:
+                cleaned.append(fixed)
+        return cleaned
 
     def export_transactions_csv(self, month=None):
         """Transactions as CSV text, with a UTF-8 BOM so Excel opens
@@ -383,7 +536,11 @@ class Database:
                         f"Invalid original amount: {original!r}"
                     )
                 amount = Decimal(str(original))
-                if not amount.is_finite() or amount < 0:
+                if (
+                    not amount.is_finite()
+                    or amount < 0
+                    or amount > MAX_ORIGINAL_AMOUNT
+                ):
                     raise ValueError(
                         f"Invalid original amount: {original!r}"
                     )
@@ -395,6 +552,29 @@ class Database:
             if parsed is None:
                 raise ValueError(f"Invalid date: {values['date']!r}")
             values["date"] = parsed.isoformat()
+        if "month" in fields:
+            # A bad month ("bad", "2026-13") used to be stored and the
+            # row then vanished from every month-filtered view (R3-10).
+            if _valid_month(values["month"]) is None:
+                raise ValueError(f"Invalid month: {values['month']!r}")
+        if "name" in fields:
+            # The editor already rejects blank names; the DB layer
+            # used to accept them, leaving blank rows (R3-10).
+            if not isinstance(values["name"], str) or not values["name"].strip():
+                raise ValueError("Name must not be blank")
+        if "payment_method" in fields:
+            if (
+                not isinstance(values["payment_method"], str)
+                or not values["payment_method"].strip()
+            ):
+                raise ValueError("Payment method must not be blank")
+        if table == "meals" and values.get("slot") not in (
+            "Breakfast",
+            "Lunch",
+            "Dinner",
+            "Snack",
+        ):
+            raise ValueError(f"Invalid meal slot: {values.get('slot')!r}")
         _validate_values(values)
         params = tuple(values[field] for field in fields)
         if table == "transactions":
@@ -456,6 +636,17 @@ class Database:
     def change_balance(self, table, ident, signed_cents):
         if table not in ("goals", "debts"):
             raise ValueError(table)
+        # A float used to be stored as REAL in the INTEGER column,
+        # breaking the integer-cents invariant (R3-14); a huge int
+        # used to raise OverflowError from sqlite3 (R3-6).
+        if (
+            isinstance(signed_cents, bool)
+            or not isinstance(signed_cents, int)
+            or not INT64_MIN <= signed_cents <= INT64_MAX
+        ):
+            raise ValueError(
+                f"signed_cents must be an integer: {signed_cents!r}"
+            )
         with self.connect() as db:
             return bool(
                 db.execute(
@@ -465,12 +656,18 @@ class Database:
             )
 
     def reset(self, month):
+        # A bad month used to seed rows dated "bad-01", which then
+        # matched no month filter and vanished from every view (R3-12).
+        if _valid_month(month) is None:
+            raise ValueError(f"Invalid month: {month!r}")
         with self.connect() as db:
             for table in (*FIELDS, "challenge", "bill_payments"):
                 db.execute(f"DELETE FROM {table}")
             self.seed(db, month)
 
     def seed(self, db, month):
+        if _valid_month(month) is None:
+            raise ValueError(f"Invalid month: {month!r}")
         d = lambda day: f"{month}-{day:02}"
         self.insert(
             db,

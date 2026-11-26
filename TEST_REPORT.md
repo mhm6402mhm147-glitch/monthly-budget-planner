@@ -383,6 +383,74 @@ Nothing pushed to GitHub.
 - Noto Sans Bold is still not bundled (bold falls back to a system font).
 - Fixed demo month (2026-11) instead of the dynamic current month.
 
+## 9. Round 3 — the most brutal round yet (2026-11-27)
+
+100,000-input fuzz, property checks, 10,000 random DB op sequences,
+storage abuse (directory / /dev/null symlink / disk-full / locked DB),
+200-thread concurrency, two processes, a full UI sweep (11 languages ×
+15 currencies × 12 screens), and 100,000-transaction performance.
+Main / TypeScript app untouched. Nothing pushed to GitHub.
+
+### Flaws found — and fixed
+
+| # | Flaw (severity) | Exact trigger | Fix (file) |
+|---|---|---|---|
+| R3-1 | CRASH: `Rates.quote()` raises OSError on a corrupt stored timestamp (high) | `exchange_rates` quote with `updated = 10**18` (or negative, or NaN) → `datetime.fromtimestamp()` raises `OSError: Value too large`; `render()` calls `quote()` on every screen, so the app never starts | `src/rates.py` `_valid_quote()`: timestamps must satisfy `0 <= updated <= 4102444800` (1970–2100), else fall back to fixed rates |
+| R3-2 | CRASH: settings screen raises OverflowError on a huge stored retry (high) | `attempt = 10**18` → `retry ≈ 10**18` → `timedelta(seconds=retry)` overflows; a NaN attempt made `retry` NaN | `src/rates.py` `quote()`: retry clamped to `[0, 3600]`; NaN attempts treated as 0 |
+| R3-3 | DATA LOSS: a locked/unwritable database was "recovered" by moving it aside (high) | `OperationalError` is a subclass of `DatabaseError`, so the round-2 recovery path caught a merely-locked DB, moved the live file to a `.corrupt-*` backup and re-seeded a fresh database | `src/database.py` `__init__`: `OperationalError` is caught *before* `DatabaseError` — no backup, no retry; the failure is logged to `budget.log` and the original error re-raised (types preserved, so existing tests still pass). Same for an uncreatable parent directory (`FileExistsError`) |
+| R3-4 | CRASH: one hand-corrupted row crashed the whole dashboard (medium) | Direct SQL: `amount_usd_cents='abc'` → `totals()` TypeError; `amount_usd_cents=10.5` (REAL) → CSV `InvalidOperation`; bad `date`/`exchange_rate` → crashes in `transaction_row`/`money()`. SQLite type affinity lets TEXT land in INTEGER columns (CHECKs compare text as greater than any number) | `src/database.py` `_sanitize_row()` used by `rows()`: integral floats and digit strings are coerced to int; unusable rows are skipped and logged to `budget.log` instead of crashing the app. (SQLite CHECKs already block bad `type` and bad currency length, verified by probe.) |
+| R3-5 | CRASH: `money()` raises InvalidOperation on huge values (medium) | `money(10**100)`; grocery cost = max-int qty × max-int unit price (~10**37) — Babel's `format_currency` quantizes with the 28-digit decimal context | `src/app.py` `_format_money()`: retry with a 60-digit decimal context, then fall back to a plain `f"{currency} {value:,.2f}"` string. All `money()` / `money_original()` paths covered, including the USD whole-dollar path and the `quantize()` check |
+| R3-6 | CRASH: int64 overflow escapes as OverflowError (medium) | `db.save(amount_usd_cents=2**63)` or `10**100`; grocery `qty=99999999999999999999` in the editor (NUMBER_FIELDS had no cap, and `editor.save` did not catch OverflowError) | `src/database.py`: `_int_cents()` and `_validate_values()` reject values outside the int64 range with ValueError; `editor.save` / `targets.adjust` also catch `OverflowError` and `sqlite3.DatabaseError` |
+| R3-7 | CRASH: month arithmetic produces invalid months at the range edges (medium) | `month_shift("9999-12", 1)` → `"10000-01"`; `analyze("9999-12")` then crashed the analytics screen in `month_title()`; `month_shift("2026-11", 10**18)` → a 20-digit year | `src/analytics.py`: `_parse_month()` bounds years to 1000–9998 (matching `_valid_date`); `month_shift()` raises ValueError when the result year leaves that range, and rejects non-int offsets. `analyze()` treats 1000-01 (no prior month) and 9998-12 (no next month) as boundaries instead of shifting past them. `app.shift()` treats an out-of-range shift as "stay put" |
+| R3-10 | SILENT BAD DATA: `save()` accepted values the editor rejects (medium) | `budgets`/`groceries` with `month="bad"` (rows then vanish from month views — same class as B11); blank `name` / `payment_method`; `meals` slot `"Brunch"`; `exchange_rate=1e308`; `amount_original=1e308` | `src/database.py` `save()`: strict YYYY-MM validation for `month` fields, non-blank `name` and `payment_method`, meal slot must be one of Breakfast/Lunch/Dinner/Snack, `exchange_rate <= 10**7`, `amount_original <= 10**12`. Deliberately unchanged: unknown 3-letter currencies and empty categories stay accepted at the DB layer (existing tests document that design decision, and the rates/display layers handle them) |
+| R3-11 | CRASH: UI handlers raised on a locked/corrupt database (medium) | Delete (via `confirm`), bill toggle, challenge toggle, grocery checkbox toggle, and `rates.refresh()` under a locked DB raised `OperationalError` into the Flet event loop / background task | `src/app.py`: `confirm()`'s action, the three toggles, and `rates.refresh()` (new wrapper) catch `sqlite3.Error`, log it, and stay put instead of crashing |
+| R3-12 | SILENT BAD DATA: `reset("bad")` seeded invisible rows (low) | `seed()` built dates like `"bad-01"`, which match no month filter | `src/database.py`: `reset()` and `seed()` validate the month with `_valid_month()` and raise ValueError |
+| R3-13 | PERFORMANCE CLIFF: analytics was O(n²) (medium) | 10,000 expenses in one category → analytics screen took **10.97 s**: the anomaly loop rebuilt and re-sorted the peer list for every row | `src/analytics.py`: sort each category once and derive each row's peer median in O(log n) via `bisect` + index arithmetic (`_peer_threshold()`). Verified equivalent to the old rule on 300 random sets. Analytics with 10,000 rows now takes **0.12 s** |
+| R3-14 | SILENT BAD DATA: `change_balance` stored a REAL in an INTEGER column (low) | `change_balance("debts", id, 10.5)` → amount became `950010.5` | `src/database.py` `change_balance()`: `signed_cents` must be an int inside the int64 range, else ValueError |
+| R3-15 | PERFORMANCE: transactions screen rendered all rows (low) | 10,008 rows → render took **3.93 s** headless (all rows built as Flet controls) | `src/app.py` `transactions()`: paginated — 200 rows at a time with a "Show more" button (+200 per click); the limit resets on a new search/filter. Render now takes **0.50 s** |
+| R3-16 | HANG: rates fetch had no overall deadline (low) | A server dribbling one byte every few seconds defeats the (4, 5) per-read timeout and hangs `refresh()` indefinitely in its background thread | `src/rates.py` `refresh()`: streamed read with a 15 s overall deadline and a 1 MB body cap (raises `Timeout` / `ValueError`, treated as a failed source). The test mock in `tests/test_rates.py` gained `iter_content()` to match the real response interface |
+
+### What the brutal round proved (no flaw)
+
+- **100,000-input fuzz** of all pure functions (NaN, ±inf, 1e308, 10**100, 1 MB strings, emoji/ZWJ/RTL/control chars, SQL strings, format strings, Decimals, Fractions): **0 unexpected exceptions**.
+- **Property checks:** totals equal the sum of parts (200 random sets); currency round-trip worst error **0 cents** over 5,000 trials; month shifting reversible within the supported range; CSV export round-trips totals exactly ($3,550.00 / $2,131.00); the anomaly detector flags a dominating largest expense.
+- **10,000 random DB op sequences** (insert/update/delete/reset/invalid payloads, random order): totals always reconcile, invalid inserts never change the row count.
+- **200 threads × 10 mixed read/write ops:** 0 errors, 0 lost rows (8 + 1,000). **Two processes** writing the same DB: 8 + 40 rows, no loss.
+- **Storage abuse:** DB path is a directory / parent is a file / symlink to /dev/null → clean errors, user data untouched, no spurious `.corrupt-*` backups; disk-full (ulimit) → clean `OperationalError`; journal deleted mid-transaction → commit raises but the row survives; 5 MB settings values round-trip in 0.03 s; prototype-style setting keys are harmless.
+- **UI sweep:** all 11 languages × 15 currencies × 12 screens render (9.8 s), plus months 2026-01…12, 1000-01 and 9998-12 on analytics — no failures. XSS strings (`<script>alert(1)</script>`) render as plain `ft.Text` and survive CSV round-trips as text.
+- **Performance:** 100,000 transactions inserted in 0.31 s, fetch + totals in 2.05 s, CSV export (5.9 MB) in 3.32 s; no quadratic behaviour left (totals over 10k rows: 0.002 s).
+- **Rates abuse:** responses that are arrays/strings/null, rates as strings/objects/NaN/inf/bools, 100 currencies, missing keys, wrong base — all fall back to fixed rates; 10 concurrent refreshes: 0 errors.
+
+### Test results after round 3
+
+- **Final suite: 272 passed / 0 failed / 2 skipped** (274 collected, 91 s).
+  Command: `/tmp/flet-venv/bin/python -m pytest tests/ -q -p no:cacheprovider`.
+  New file `tests/test_round3.py` (49 tests) covers every fix above plus the
+  fuzz, property, sequence, concurrency, sweep and performance suites. The
+  2 skips are unchanged (read-only-filesystem tests, cannot run as root).
+- **Web smoke test:** fresh venv from `requirements.txt`
+  (flet 0.86.5, fastapi 0.115.14), `flet run --web --port 8558` →
+  `curl http://127.0.0.1:8558/` returns **HTTP 200**, 3,927-byte Flet
+  HTML shell, 0 tracebacks in the log. Server stopped afterwards.
+  (Note: `/tmp` is a 512 MB tmpfs; the first smoke-test attempt failed
+  with "No space left on device" because two venvs + pytest caches
+  filled it. Cleaned up and re-ran cleanly — not an app issue.)
+- **Still not tested:** desktop `flet run` (native window) and a visual /
+  mobile click-through in a real browser — no display here; the GUI was
+  verified headless only (all 12 screens render via the fake page).
+
+### Deliberately not fixed (out of scope for this round)
+
+- CI (GitHub Actions running pytest + the web smoke test on every push)
+  — the tests are written for it; the workflow file is not.
+- Recurring transactions (subscriptions/bills are not auto-posted).
+- Noto Sans Bold is still not bundled (bold falls back to a system font).
+- Fixed demo month (2026-11) instead of the dynamic current month.
+- A database path that cannot be opened at all (directory, /dev/null,
+  disk full) still prevents startup — by design; the failure is now
+  logged and the original error type is preserved, and a locked
+  database is never moved aside.
+
 ## 6. What passed (strengths — no action needed)
 
 - Seed data totals exact: $3,550 / $2,131 / $1,419 / 39.97%; subs $319.27;
