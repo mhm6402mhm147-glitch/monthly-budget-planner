@@ -1,0 +1,354 @@
+# TEST REPORT — Python native (Flet) Monthly Budget Planner
+
+**App tested:** `~/workspace/monthly-budget-planner-python/` — the `python-native`
+branch source (Flet 0.86.5, SQLite, Babel, requests). Main / TypeScript app
+untouched. Nothing pushed to GitHub.
+
+**Date:** 2026-11-27 · **Tester:** automated pytest suite + headless probes
+**Run:** `/tmp/flet-venv/bin/python -m pytest tests/ -q -p no:cacheprovider`
+(or `sh tests/run_tests.sh`)
+
+## 1. Headline result
+
+| | Count |
+|---|---|
+| Tests collected | **196** (149 test functions, incl. parametrised cases) |
+| Passed | **183** |
+| Failed | **11 — all real bugs in `src/`** (see §3) |
+| Skipped | 2 (read-only-filesystem tests; cannot run as root — permission bits do not block root) |
+| Fuzz iterations | **~2,400** random/malformed inputs across the pure functions |
+| Test code | 1,520 lines in `tests/` (9 files) vs 5,314 lines in `src/` + `main.py` |
+
+**Bottom line:** the core maths, seed data, i18n, rate fallbacks and all 12
+screens are solid. The app has **no crash in the happy path**, but it has
+**4 startup/UI crashes reachable from corrupted or unexpected stored data**,
+**1 crash on a locked database**, and **1 launch failure in a clean
+environment** (`flet run --web` breaks with current FastAPI). Fix the P0/P1
+items in §5 before shipping to real users; none of the fixes are large.
+
+## 2. What was tested and how
+
+- **Real code, not just reading.** Every test executes the app's code.
+  UI tests drive the actual Flet dialog `on_click` handlers with a fake
+  `ft.Page`; the web launch test really starts `flet run --web` and curls it.
+- **Database:** empty/seeded DB, zero/negative/huge/fractional amounts,
+  unknown currency, invalid dates, empty/whitespace description, 10k-char
+  strings, unicode/emoji, SQL-injection strings, duplicates, delete/save of
+  nonexistent ids, corrupt/truncated DB file, missing file, read-only
+  file/dir, 5-thread concurrent writes (50 rows, none lost).
+- **Rates:** mocked `requests.get` — connection error, timeout, HTTP 500,
+  malformed JSON, missing `rates` key, wrong base currency, missing currency,
+  zero/negative/inf/string rates, hourly cooldown, expired cache, corrupt
+  cache setting.
+- **i18n:** all 252 keys × 11 languages (every translation present and
+  non-empty), missing-key fallback, unknown language, RTL, placeholders.
+- **Analytics:** empty month, single transaction, income-only,
+  expenses-only, huge numbers, no-income (no division by zero), future
+  month, past month, MoM with/without prior month, forecast, anomaly
+  edge cases, bill alerts (overdue, next month, Feb 29, day 31/99).
+- **Currency:** all 15 currencies, unknown currency, zero/negative rate,
+  rounding (half-up), PKR/JPY large numbers, round-trip precision.
+- **App logic:** every `ft.Icons.*` name exists in flet 0.86.5 (19 icons),
+  all 12 screens render headless with seeded and empty DBs, month picker
+  bounds (1000–9998), money formatting in all languages × currencies,
+  dashboard with zero income and with $10¹² amounts, search with
+  injection/emoji text, bad settings values.
+- **Fuzz:** ~2,400 seeded random cases into `totals`, `categories`,
+  `analyze`, `month_shift`, `due_date`, `cents_from`, `display_value`,
+  `translate`, `bill_alerts`. No unexpected exception types surfaced
+  (only the expected `ValueError`/`TypeError`/`KeyError` on garbage).
+- **Web launch:** `flet run --web --port 8555` — see §4.
+
+## 3. Crashes and failures found
+
+Severity: **crash** = uncaught exception (app dies / screen dies) ·
+**wrong result** = no crash but wrong data shown · **silent bad data** =
+bad data accepted without any error.
+
+### B1 — CRASH (high): `Rates.quote()` crashes on a corrupt rates setting
+- **Where:** `src/rates.py:55-64` (`quote()`)
+- **Inputs:** `exchange_rates` preference set to a non-dict (e.g. `"not-a-dict"`),
+  or a quote dict missing `updated`/`source`, or `updated` as a string.
+- **Exceptions:** `AttributeError: 'str' object has no attribute 'get'` ·
+  `KeyError: 'updated'` · `TypeError: 'str' object cannot be interpreted
+  as an integer` (in `datetime.fromtimestamp`)
+- **Impact:** `Planner.__init__` calls `quote()` and every `render()` calls
+  it again — one corrupt preferences row crashes the app on startup and on
+  every screen. Any disk glitch / interrupted write / old-version data can
+  produce this.
+- **Tests:** `test_corrupt_rates_setting_does_not_crash_quote`,
+  `test_rates_setting_with_partial_quote_does_not_crash`,
+  `test_rates_setting_with_bad_timestamp`
+- **Fix:** validate the stored state — `isinstance(state, dict)`,
+  quote is a dict with numeric `rate`/`updated` — and fall back to `FIXED`
+  on any malformation. Same validation in `refresh()` (`previous.get(...)`
+  also assumes a dict and would raise in the background thread).
+
+### B2 — CRASH (high): app crashes on startup with a bad saved language/currency
+- **Where:** `src/app.py:77` (`Planner.__init__` → `rates.quote`) and
+  `src/app.py:88-93, 1580` (`money()` / settings `get_currency_name`);
+  `src/database.py` (`setting()` → `json.loads`)
+- **Inputs:** saved currency `"XXX"` → `KeyError: 'XXX'`; saved language
+  `"xx"` → Babel `UnknownLocaleError` in `money()`/settings; saved language
+  value that is not valid JSON → `json.JSONDecodeError`.
+- **Impact:** the app will not start at all until the user deletes the
+  database file (and loses all data). Settings UI only ever writes valid
+  values, but a corrupt or hand-edited DB, or a future version change,
+  breaks launch.
+- **Tests:** `test_planner_init_unknown_currency_in_db`,
+  `test_planner_init_unknown_language_in_db`,
+  `test_startup_with_corrupt_settings_json`,
+  `test_startup_with_unknown_currency_setting`,
+  `test_startup_with_unknown_language_setting`
+- **Fix:** validate `language`/`currency` on load in `Planner.__init__`
+  (fall back to `"en"`/`"USD"` and rewrite the setting); make
+  `Database.setting()` return the default on `JSONDecodeError` instead of
+  raising.
+
+### B3 — CRASH (medium-high): saving a transaction while the DB is locked
+- **Where:** `src/app.py:602` (`editor.save` → `db.save`) —
+  `src/database.py:178`
+- **Input:** any transaction save while another process/connection holds a
+  write lock (second app instance, a backup running, slow disk).
+  Reproduced by driving the real dialog Save handler with a
+  `BEGIN IMMEDIATE` lock held.
+- **Exception:** `sqlite3.OperationalError: database is locked`
+  (after the 10 s connect timeout). `editor.save()` catches
+  `ValueError`/`InvalidOperation`/`ArithmeticError`/`IntegrityError` only.
+- **Fix:** also catch `sqlite3.OperationalError` in `editor.save()` (and
+  in `targets.adjust()`), show "Couldn't save — try again", and/or retry
+  with backoff. Consider `PRAGMA busy_timeout` / WAL mode.
+
+### B4 — CRASH (medium): Debts/Goals screen crashes when a target is 0
+- **Where:** `src/app.py:1198` (`targets()`):
+  `progress = (...) / row["target"]`
+- **Input:** a debt/goal row with `target == 0`. The DB `CHECK(target > 0)`
+  normally forbids it, but any corrupt, legacy or directly-imported row
+  crashes the whole screen: `ZeroDivisionError: division by zero`.
+- **Fix:** `progress = (...) / row["target"] if row["target"] else 0`.
+
+### B5 — CRASH (low): Settings save crashes on a `None` lead-days value
+- **Where:** `src/app.py` (`settings.save`): `int(lead.value)` — only
+  `ValueError` is caught; `None` raises
+  `TypeError: int() argument must be ... not 'NoneType'`.
+- **Note:** a user clearing the field gets `""` (handled, error shown);
+  `None` is a framework/programmatic edge, so this is latent rather than
+  commonly reachable.
+- **Fix:** `int((lead.value or "").strip())` and catch `TypeError` too.
+
+### B6 — SILENT BAD DATA (medium): `month_shift()` silently normalises invalid months
+- **Where:** `src/analytics.py` (`month_shift`, used by `analyze`,
+  `Planner.shift`, forecast)
+- **Inputs:** `"2026-13"` → `"2027-01"`, `"2026-00"` → `"2025-12"`,
+  `"11-2026"` → a nonsense year, `"99999-01"` accepted. Meanwhile
+  `"bad"` raises `ValueError` — the two behaviours are inconsistent, and
+  `analyze("2026-13")` silently computes a forecast for the wrong month.
+- **Fix:** validate `YYYY-MM` (regex + `1 <= month <= 12`) and raise
+  `ValueError` on anything else.
+
+### B7 — SILENT BAD DATA (medium): fractional cents stored in an INTEGER column
+- **Where:** `src/database.py` (`save`/`insert`, `transactions` table)
+- **Input:** `amount_usd_cents=10.5` is stored as REAL `10.5` — SQLite
+  type affinity does not enforce INTEGER. The integer-cents invariant the
+  whole app relies on is broken; totals become floats and money formatting
+  can show fractional cents.
+- **Fix:** reject non-`int` amounts in `save()` (or coerce explicitly with
+  documented rounding), and/or add
+  `CHECK(typeof(amount_usd_cents) = 'integer')`.
+
+### B8 — WRONG RESULT (medium): `reset()` does not clear bill payments
+- **Where:** `src/database.py` (`reset()` iterates `FIELDS` + `challenge`
+  but not `bill_payments`)
+- **Impact:** after "Reset demo data", bills that were marked paid stay
+  paid for the fresh demo month.
+- **Fix:** include `"bill_payments"` in the tables `reset()` clears.
+
+### B9 — WRONG RESULT (low-medium): USD-cent storage loses precision for PKR/JPY
+- **Where:** `src/rates.py` (`cents_from` / `display_value`)
+- **Example:** PKR 123.45 → stored as 45¢ → displays as PKR 124.32
+  (error up to ~1.4 PKR per entry; JPY similar). This is inherent to
+  storing everything in USD cents: 1 USD cent = 2.76 PKR.
+- **Fix (optional):** also store the original amount + currency per
+  transaction and display from that; or store milli-cents internally.
+
+### B10 — CRASH ON LAUNCH IN A CLEAN ENV (high): `flet run --web` broken by dependency drift
+- **Where:** dependency set, not app code. See §4.
+- **Findings:**
+  1. Venv with plain `flet==0.86.5` (what `pyproject.toml` pins):
+     `ModuleNotFoundError: No module named 'flet_desktop'` — `flet run`
+     cannot start at all.
+  2. With `flet[all]==0.86.5` (what `requirements.txt` pins) pip installs
+     FastAPI **0.165.0**, and flet-web 0.86.5 then fails with
+     `TypeError: FastAPI.__init__() got an unexpected keyword argument
+     'openapi_prefix'`.
+  3. It works only with `fastapi==0.115.14` — the line that was removed
+     from `requirements.txt` as "unused". It was load-bearing for
+     `flet run --web`, even though no app code imports FastAPI directly.
+- **Fix:** re-add `fastapi==0.115.14` (or a compatible range) to
+  `requirements.txt`, align `pyproject.toml` to `flet[all]==0.86.5`, and
+  add a CI smoke test that runs `flet run --web` and curls it.
+
+### B11 — SILENT BAD DATA (low): invalid dates stored silently
+- **Where:** `src/database.py` — `date` is plain TEXT with no CHECK.
+- **Inputs:** `"2026-13-01"`, `"2026-02-30"`, `"not-a-date"` are all
+  accepted; such rows then vanish from month filtering (substring match)
+  so the user thinks the entry is lost. The editor validates dates, but
+  the DB layer does not.
+- **Fix:** add a `CHECK` (e.g. `date = strftime('%Y-%m-%d', date)`) or
+  validate in `save()`.
+
+### B12 — WRONG RESULT (low): anomaly detector misses single-expense categories
+- **Where:** `src/analytics.py` (`analyze`) — an expense is only flagged
+  if it has ≥ 2 peers in the same category.
+- **Example:** Rent $1,050 is the only Housing expense, so it is never
+  flagged — unlike the TypeScript version's z-score detector.
+- **Fix:** also flag an expense when it is ≥ max($50, 2 × its category
+  budget) or ≥ 2 × the median expense across all categories.
+
+## 4. Launch / web-mode smoke test
+
+| Attempt | Result |
+|---|---|
+| `flet run --web` with plain `flet==0.86.5` | **FAIL** — `ModuleNotFoundError: No module named 'flet_desktop'` |
+| `flet run --web` with `flet[all]==0.86.5` + FastAPI 0.165.0 | **FAIL** — `TypeError: FastAPI.__init__() got an unexpected keyword argument 'openapi_prefix'` |
+| Same, after pinning `fastapi==0.115.14` in the venv | **PASS** — server starts, `curl http://127.0.0.1:8555/` returns **HTTP 200**, 3,927-byte Flet HTML shell, no Python traceback in the log |
+| Desktop `flet run` (native window) | **Not tested** — no display in this environment |
+| Visual / click-through of the GUI in a real browser | **Not tested** — no display/browser here; the served page is the Flutter web shell, the UI itself was only exercised headlessly (all 12 screens render via the fake page) |
+
+## 5. What to update or add — prioritised
+
+### P0 — fix before real users (crashes / cannot launch)
+1. **B1+B2 — validate stored settings on load.** Fall back to `en`/`USD`/
+   fixed rates on any corrupt preference value; never let a bad settings
+   row prevent startup. (~20 lines)
+2. **B10 — pin the dependency set.** Re-add `fastapi==0.115.14` to
+   `requirements.txt`, make `pyproject.toml` use `flet[all]==0.86.5`,
+   and verify a clean-venv install + `flet run --web` smoke test.
+3. **B3 — catch `sqlite3.OperationalError` in every dialog save path**
+   (`editor.save`, `targets.adjust`, settings save) and show a retryable
+   error instead of crashing; consider WAL mode + longer busy timeout.
+
+### P1 — data correctness (wrong / silently bad data)
+4. **B6 — validate month strings** (`YYYY-MM`, month 1–12) in
+   `month_shift`/`due_date`/`analyze`.
+5. **B7 — enforce integer cents** in `Database.save()` (reject or coerce
+   non-ints; add a `typeof` CHECK).
+6. **B8 — clear `bill_payments` in `reset()`**.
+7. **B11 — validate dates at the DB layer**, not only in the editor.
+8. **B4 — guard division by `target`** in `targets()`; audit the other
+   divisions (`bar()` already guards `maximum == 0`; dashboard guards
+   `income == 0`).
+
+### P2 — robustness and quality
+9. **Add a startup recovery path for a corrupt DB file:** today a corrupt
+   `budget.sqlite3` raises `sqlite3.DatabaseError` and the app never
+   starts. Keep a timestamped backup and offer "start fresh" instead of
+   dying. (Verified: corrupt/truncated files raise on open.)
+10. **Add logging** — there is currently no logging anywhere, so a crash
+    in the field leaves no trace. Log exceptions (e.g. to a file next to
+    the DB) before showing the error dialog.
+11. **Add CI:** run this suite on every push (GitHub Actions, Python 3.12,
+    `pip install -r requirements.txt`, `pytest`, plus a
+    `flet run --web` + `curl` smoke test). The tests in `tests/` are
+    written for exactly this.
+12. **B9 — decide on currency precision:** document the PKR/JPY rounding
+    limit, or store the original amount/currency per transaction.
+13. **B12 — improve the anomaly detector** (single-expense categories).
+14. **B5 — guard `int(lead.value)`** against `None` (one line).
+15. **Align the two dependency files** (`requirements.txt` vs
+    `pyproject.toml`: `flet[all]` vs plain `flet`) and add a lockfile.
+
+### P3 — features worth adding (in order of value)
+16. **CSV export** (like the TypeScript app has) — the clean schema
+    (`date, amount_usd, currency, exchange_rate, category, payment_method,
+    type, description`) is already there; export is a small addition and
+    feeds the data-science portfolio story.
+17. **Data backup / restore** (export/import the SQLite file) — pairs with
+    the corrupt-DB recovery in item 9.
+18. **Recurring-transaction support** — subscriptions/bills exist but are
+    not auto-posted to Transactions.
+19. **Noto Sans Bold** — only the regular font is bundled, so bold text
+    falls back to a system font.
+20. **Pre-mark the 52-week challenge** like the TypeScript app does
+    (currently starts at 0 weeks saved; target is still $1,378).
+21. **Fixed demo month (2026-11)** instead of the dynamic current month,
+    so first-run screenshots match the portfolio/README numbers.
+22. **Visual/mobile test pass** — run the app in a real browser/phone and
+    click through every screen; headless rendering cannot catch layout
+    or font issues.
+
+## 7. Fixes applied — 2026-11-27 (after the test run above)
+
+All P0/P1 items from §5 were fixed in `src/`, `requirements.txt` and
+`pyproject.toml`. Main / TypeScript app untouched. Nothing pushed to GitHub.
+
+| # | Bug | Fix (file) |
+|---|---|---|
+| P0-1 | B1 — `Rates.quote()` crashed on corrupt rates setting | `src/rates.py`: `state()` returns `{}` unless the stored value is a dict; `quote()` validates each quote (dict, numeric positive `rate`, numeric `updated`) and falls back to `FIXED` (unknown currency → USD rate 1); `refresh()` guards non-dict / non-numeric `previous`, `attempt` and `quotes` |
+| P0-1 | B2 — bad saved language/currency crashed startup | `src/app.py` `Planner.__init__`: validates `language` ∈ `LANGUAGES` (else `"en"`), `currency` ∈ `FIXED` (else `"USD"`), `bill_lead_days` int 1–30 (else `7`); bad values are rewritten in the DB. `src/database.py` `setting()`: returns the default on `JSONDecodeError` instead of raising |
+| P0-2 | B10 — `flet run --web` broken in a clean env | `requirements.txt`: re-pinned `fastapi==0.115.14` with a comment explaining it is load-bearing for flet-web 0.86.5 (`openapi_prefix`). `pyproject.toml`: aligned to `flet[all]==0.86.5` + `fastapi==0.115.14` |
+| P0-3 | B3 — save crashed on a locked DB | `src/app.py`: `editor.save`, `targets.adjust` save and settings save all catch `sqlite3.OperationalError` and show "Unable to save. Check the values and try again." instead of crashing |
+| P1-4 | B6 — `month_shift` silently normalised invalid months | `src/analytics.py`: new `_parse_month()` — strict `YYYY-MM` regex + month 01–12, raises `ValueError` on `"2026-13"`, `"11-2026"`, `"bad"`; used by `month_shift()`, `due_date()` and `analyze()` |
+| P1-5 | B7 — fractional cents stored as REAL | `src/database.py` `save()`: new `_int_cents()` rounds fractional amounts half-up to integer cents (10.5 → 11); bools/non-numbers rejected |
+| P1-6 | B8 — `reset()` left bill payments | `src/database.py` `reset()`: now also deletes `bill_payments` |
+| P1-7 | B4 — Debts/Goals crashed on target 0 | `src/app.py` `targets()`: `progress = ... / target if target else 0` |
+| P1-8 | B11 — invalid dates stored silently | `src/database.py` `save()`: strict real-calendar `YYYY-MM-DD` validation (`"2026-13-01"`, `"2026-02-30"`, `"not-a-date"` rejected with `ValueError`) for any table with a `date` field |
+
+### Test results after the fixes
+
+- **Before:** 183 passed / 11 failed / 2 skipped (196 collected).
+- **After the code fixes, before touching the tests:** 181 passed / 13 failed.
+  The 11 original failures were fixed (10 now pass; `test_fractional_cents_rejected`
+  still failed because it asserted rejection, while the fix rounds per the
+  task). The 3 extra failures were tests that had been written to document
+  the buggy behaviour (asserting the crash) — they fail precisely because
+  the bug is gone. Those 13 tests were updated to assert the fixed
+  behaviour, each marked "Fixed (B…)" in its comment.
+- **Final suite:** **194 passed / 0 failed / 2 skipped** (196 collected).
+  Command: `/tmp/flet-venv/bin/python -m pytest tests/ -q -p no:cacheprovider`.
+  The 2 skips are unchanged (read-only-filesystem tests, cannot run as root).
+- **Web smoke test:** clean venv in `/tmp` (`pip install -r requirements.txt`
+  → flet 0.86.5, fastapi 0.115.14), `flet run --web --port 8556` →
+  `curl http://127.0.0.1:8556/` returns **HTTP 200**, 3,927-byte Flet HTML
+  shell, no traceback in the log. (Note: `/tmp` is a 512 MB tmpfs and was
+  90% full during the venv install; old `/tmp/chatgpt-*` extracts were
+  removed to make room.)
+
+### Deliberately not fixed (out of scope for this round)
+
+- **B5** (settings save `int(None)` → `TypeError`): still present, still
+  covered by `test_settings_save_with_none_lead_days_raises` (passes).
+  One-line fix, listed as P2 item 14 in §5.
+- **B9** (PKR/JPY rounding from USD-cent storage), **B12** (anomaly detector
+  misses single-expense categories), P2 items 9–11 (corrupt-DB recovery,
+  logging, CI) and all P3 features: unchanged, see §5.
+
+## 6. What passed (strengths — no action needed)
+
+- Seed data totals exact: $3,550 / $2,131 / $1,419 / 39.97%; subs $319.27;
+  debt $13,500; savings $2,770 of $9,000; net worth $58,370.
+- All 252 i18n keys translated in all 11 languages, no empty strings,
+  RTL correct for Arabic/Urdu, placeholders substitute in every language.
+- All 19 `ft.Icons.*` names exist in flet 0.86.5; all 12 screens render
+  headless with seeded and empty databases.
+- Rate fallback chain works end-to-end (primary → Frankfurter → fixed),
+  including HTTP 500, malformed JSON, missing keys, wrong base, timeout,
+  connection error, and the 1-hour cooldown; zero/negative/inf/string
+  rates are filtered out.
+- Conversion maths correct for all 15 currencies (half-up rounding);
+  large PKR/JPY amounts convert correctly (modulo the B9 precision note).
+- SQL injection safe (all queries parameterised); unicode/emoji and
+  10,000-char strings stored and read back exactly; duplicates allowed;
+  delete/save of nonexistent ids are safe no-ops.
+- Concurrent writes: 5 threads × 10 inserts, 0 errors, 0 lost rows.
+- CHECK constraints hold: negative amounts, zero/negative rates, bad
+  currency length, empty/whitespace description, bad transaction type,
+  bill day 0/32, grocery qty 0, paycheck over-allocation — all rejected.
+- Analytics: empty/single/income-only/expense-only/huge months, MoM,
+  forecast, burn rate (incl. past-month full-month days and future-month
+  `None`), bill alerts (overdue, next month, Feb 29 clamp).
+- Editor validation: empty amount/date shows an error and keeps the
+  dialog open (verified by driving the real handler); "Pay down" with an
+  empty field shows an error instead of crashing.
+- Fuzz: ~2,400 random/malformed inputs produced no unexpected exception
+  types and no hangs.

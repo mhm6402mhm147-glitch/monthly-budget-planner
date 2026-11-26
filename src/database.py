@@ -2,11 +2,43 @@
 
 from contextlib import contextmanager
 from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 import json
 import os
+import re
 import sqlite3
 import sys
+
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _valid_date(value):
+    """Strict real-calendar YYYY-MM-DD date, or None if invalid."""
+    if not isinstance(value, str) or not _DATE_RE.match(value):
+        return None
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed if 1000 <= parsed.year <= 9998 else None
+
+
+def _int_cents(value):
+    """Coerce a money amount to integer USD cents (half-up rounding).
+
+    The transactions table stores integer cents; a float such as 10.5
+    would otherwise be stored as REAL 10.5 by SQLite type affinity and
+    break the integer-cents invariant the whole app relies on (B7)."""
+    if isinstance(value, bool):
+        raise ValueError("amount_usd_cents must be a number of cents")
+    if isinstance(value, int):
+        return value
+    if isinstance(value, (float, Decimal)):
+        return int(
+            Decimal(str(value)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        )
+    raise ValueError("amount_usd_cents must be a number of cents")
 
 FIELDS = {
     "transactions": (
@@ -139,7 +171,14 @@ class Database:
             row = db.execute(
                 "SELECT value FROM preferences WHERE key = ?", (key,)
             ).fetchone()
-        return json.loads(row["value"]) if row else default
+        if not row:
+            return default
+        try:
+            return json.loads(row["value"])
+        except (json.JSONDecodeError, ValueError):
+            # Corrupt / hand-edited preference: fall back to the default
+            # instead of crashing startup (B2).
+            return default
 
     def set_setting(self, key, value):
         with self.connect() as db:
@@ -172,6 +211,16 @@ class Database:
 
     def save(self, table, values, ident=None):
         fields = FIELDS[table]
+        values = dict(values)
+        if "amount_usd_cents" in fields:
+            values["amount_usd_cents"] = _int_cents(values["amount_usd_cents"])
+        if "date" in fields:
+            # Real calendar date only: "2026-13-01", "2026-02-30" and
+            # "not-a-date" are rejected instead of stored silently (B11).
+            parsed = _valid_date(values["date"])
+            if parsed is None:
+                raise ValueError(f"Invalid date: {values['date']!r}")
+            values["date"] = parsed.isoformat()
         params = tuple(values[field] for field in fields)
         with self.connect() as db:
             if ident is None:
@@ -234,7 +283,7 @@ class Database:
 
     def reset(self, month):
         with self.connect() as db:
-            for table in (*FIELDS, "challenge"):
+            for table in (*FIELDS, "challenge", "bill_payments"):
                 db.execute(f"DELETE FROM {table}")
             self.seed(db, month)
 

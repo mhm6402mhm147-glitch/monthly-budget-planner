@@ -68,9 +68,23 @@ class Planner:
         self.rates = Rates(db)
         self.active = "dashboard"
         self.month = date.today().isoformat()[:7]
-        self.language = db.setting("language", "en")
-        self.currency = db.setting("currency", "USD")
-        self.lead_days = db.setting("bill_lead_days", 7)
+        # Validate stored settings on load: a corrupt or hand-edited
+        # preference must never prevent startup (B2). Bad values fall
+        # back to the defaults and are rewritten.
+        language = db.setting("language", "en")
+        self.language = language if language in LANGUAGES else "en"
+        if language != self.language:
+            db.set_setting("language", "en")
+        currency = db.setting("currency", "USD")
+        self.currency = currency if currency in FIXED else "USD"
+        if currency != self.currency:
+            db.set_setting("currency", "USD")
+        lead_days = db.setting("bill_lead_days", 7)
+        self.lead_days = (
+            lead_days if type(lead_days) is int and 1 <= lead_days <= 30 else 7
+        )
+        if lead_days != self.lead_days:
+            db.set_setting("bill_lead_days", 7)
         self.query = ""
         self.filters = {"type": "", "category": "", "payment_method": ""}
         self.loading_rates = False
@@ -605,6 +619,12 @@ class Planner:
                 self.page.update()
                 return
             except sqlite3.IntegrityError:
+                error.value = self.t("Unable to save. Check the values and try again.")
+                self.page.update()
+                return
+            except sqlite3.OperationalError:
+                # Database locked (second app instance, backup running):
+                # show a retryable error instead of crashing (B3).
                 error.value = self.t("Unable to save. Check the values and try again.")
                 self.page.update()
                 return
@@ -1188,6 +1208,11 @@ class Planner:
                     error.value = self.t("Invalid date or amount.")
                     self.page.update()
                     return
+                except sqlite3.OperationalError:
+                    # Database locked: show a retryable error, don't crash (B3).
+                    error.value = self.t("Unable to save. Check the values and try again.")
+                    self.page.update()
+                    return
                 self.page.pop_dialog()
                 self.render()
 
@@ -1195,9 +1220,13 @@ class Planner:
 
         lines = []
         for row in rows:
+            # A corrupt/legacy row with target 0 must show 0%, not crash (B4).
             progress = (
-                row["target"] - row["amount"] if is_debt else row["amount"]
-            ) / row["target"]
+                ((row["target"] - row["amount"] if is_debt else row["amount"]))
+                / row["target"]
+                if row["target"]
+                else 0
+            )
             extra = (
                 []
                 if is_debt and not row["amount"]
@@ -1541,8 +1570,14 @@ class Planner:
                 lead.error_text = self.t("Invalid date or amount.")
                 lead.update()
                 return
+            try:
+                self.db.set_setting("bill_lead_days", days)
+            except sqlite3.OperationalError:
+                # Database locked: show a retryable error, don't crash (B3).
+                lead.error_text = self.t("Unable to save. Check the values and try again.")
+                lead.update()
+                return
             self.lead_days = days
-            self.db.set_setting("bill_lead_days", days)
             self.render()
 
         def reset():

@@ -4,10 +4,25 @@ from calendar import monthrange
 from collections import defaultdict
 from datetime import date
 from statistics import median, mean
+import re
+
+_MONTH_RE = re.compile(r"^(\d{4})-(\d{2})$")
+
+
+def _parse_month(month):
+    """Strict YYYY-MM validation: "2026-13", "11-2026" and "bad" raise
+    ValueError instead of being silently normalised (B6)."""
+    match = _MONTH_RE.match(month) if isinstance(month, str) else None
+    if not match:
+        raise ValueError(f"Invalid month: {month!r} (expected YYYY-MM)")
+    year, number = int(match.group(1)), int(match.group(2))
+    if not 1 <= number <= 12:
+        raise ValueError(f"Invalid month: {month!r} (month must be 01-12)")
+    return year, number
 
 
 def month_shift(month, offset):
-    year, number = map(int, month.split("-"))
+    year, number = _parse_month(month)
     year, zero_based = divmod(year * 12 + number - 1 + offset, 12)
     return f"{year:04}-{zero_based + 1:02}"
 
@@ -29,7 +44,7 @@ def categories(entries):
 
 
 def due_date(month, day):
-    year, number = map(int, month.split("-"))
+    year, number = _parse_month(month)
     return date(year, number, min(day, monthrange(year, number)[1]))
 
 
@@ -48,6 +63,7 @@ def bill_alerts(bills, paid, today=None, horizon=7):
 
 
 def analyze(entries, month, today=None):
+    _parse_month(month)
     today = today or date.today()
     current = today.isoformat()[:7]
     groups = defaultdict(list)
