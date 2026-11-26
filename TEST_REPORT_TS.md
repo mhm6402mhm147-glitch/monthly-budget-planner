@@ -279,3 +279,59 @@ New harness: `app/tests/brutal-tests.ts` (run: esbuild bundle → node).
 - `ErrorBoundary` catches render errors only, not event-handler errors
   (React limitation); CSV export in a click handler is now sanitised,
   so it cannot throw.
+
+# Round 3 — most brutal testing yet + every flaw fixed (2026-11-27)
+
+New harness: `app/tests/brutal3-tests.ts` (70 checks). Run:
+`esbuild tests/brutal3-tests.ts --bundle --format=esm --platform=node
+--outfile=/tmp/brutal3-tests.mjs && node --expose-gc /tmp/brutal3-tests.mjs`
+
+## Round-3 brutal testing (before fixes)
+
+| Area | Result |
+|---|---|
+| Fuzz | **157,600 calls, 240 unexpected throws** (all one bug: `fromUsdCents` on BigInt/Symbol) — hostile amounts incl. subnormals, 1e308, BigInt, Symbols, functions; dates `0000-00`/`9999-99`/leap seconds; months `0000-00`/`9999-99`; 1 MB strings, ZWJ emoji, RTL override, lone surrogates, control/null bytes |
+| Property checks | P1 totals reconcile (2,000 random sets) ✓ · P2 currency round-trip within 1 cent, all 15 ✓ · P3 CSV round-trip preserves data ✓ · P4 daysInMonth 28–31 + leap rule (2000 leap, 1900/2100 not) ✓ · P5 sort desc + stable for ties ✓ · P6 all 106 i18n keys present + non-empty in all 11 languages ✓ · P7 formatMoney clean across 11 langs × 15 currencies × 12 months ✓ · P8 sum(expensesByDay) == totalExpenses ✓ |
+| State-machine abuse | 10,000 random reducer actions with hostile payloads: **0 throws, but 64/100 snapshots invalid, 106 React render-killer rows** (non-string name/category, non-finite amounts in state) |
+| Storage abuse | 5.8 MB junk loads in < 2 s, totals finite; duplicate JSON keys, `__proto__`/`constructor` payloads (no prototype pollution), null bytes, 500-deep nesting, sequential tab loads — all safe |
+| Rates abuse | 100-currency payload, 10 MB payload, array/string/null/nested bodies, duplicate keys, string rates — all handled; **Infinity rates accepted, `€∞` reached the UI; invalid `fetchedAt` in cache produced an Invalid Date** |
+| UI-logic probes | Raw reduces in NetWorth/MealGrocery/BillsTracker totals; uncapped DebtPayoff progress; raw `${w.amount}` in challenge buttons; 'later' bills mislabelled "Upcoming"; no amount cap in Bills/MealGrocery forms; untrimmed names; unpadded dates; `uid()` collision risk |
+| Performance | 100,000 transactions: helpers 253 ms, CSV 100,001 lines < 5 s, linear scaling (100k ≈ 13× the 10k time); heap growth 0.03 MB over 1,000 add/delete cycles — no leak |
+| Security | No `dangerouslySetInnerHTML`/`innerHTML`/`eval` in src; XSS strings survive CSV/JSON round-trips as plain data, never executed (React escapes text children) |
+| **Brutal-3 harness (pre-fix)** | **41 pass / 25 fail** |
+
+## New flaws found in round 3 (and fixed)
+
+- **R3-1 — CRITICAL (data loss, introduced by the round-2 reducer rewrite): `DELETE_TRANSACTION` used `t.id === action.id` instead of `!==`.** Deleting one transaction deleted every OTHER transaction and kept only the deleted one. Caught by the round-3 perf check (demo totals after 1,000 add/delete cycles). Fixed: `!==`. Regression checks added (delete removes exactly one row; unknown id removes nothing; same for bills/subscriptions). The other two DELETE cases were correct.
+- **R3-2 — Reducer accepted hostile payloads verbatim.** ADD/UPDATE actions stored NaN/Infinity amounts, objects for names/categories, duplicate ids — 64/100 state-machine snapshots invalid, 106 rows that would throw in React ("Objects are not valid as a React child"). Fixed: the reducer now sanitises every add/update payload (`sanitizeTransaction`, new `sanitizeBill`/`sanitizeSubscription`/`sanitizeDebt`/`sanitizeGoal`/`sanitizeGrocery` in `store.tsx`); invalid payloads are dropped, duplicate ADD ids get a fresh id. State-machine abuse now: 0 invalid snapshots, 0 throws, 0 render-killer rows over 10,000 actions.
+- **R3-3 — `fromUsdCents` threw TypeError on BigInt/Symbol** (`cents / 100` coerces). All 240 fuzz throws. Fixed: same total guard as `toUsdCents` (non-number/non-finite → 0, `-0` normalised).
+- **R3-4 — `expensesByDay` NaN-poisoned and drifted from totals.** It accumulated raw `t.amount`: one NaN row made the whole array NaN, and sub-cent amounts (0.005) showed as 0.005 here but 0.01 in `totalExpenses`. Fixed: sums in integer cents via `toUsdCents`, returns `fromUsdCents` per day.
+- **R3-5 — `averageDailySpend` counted fake days and divided the wrong total.** `parseInt('15xyz')` counted as day 15 and '31' counted in February; worse, it divided the FULL total (including invalid-date rows) by the valid-day count — the old tests even encoded the inconsistent 280/15 = $18.67 while `expensesByDay` summed to 90. Fixed: only `isValidDay` rows count, and the numerator is the sum of those same rows, so `avg × elapsedDays == sum(expensesByDay)` always (new property check P9, 500 hostile-date sets). Old expectations updated to elapsedDays 3, avg $30.
+- **R3-6 — Infinity exchange rates reached the UI as `€∞`.** `pickRates` accepted `Infinity` (`v > 0` passes) and 1e308 — a payload rate of `1e999` parses to Infinity. `rateFor` and `setLiveRates` had the same gap. Fixed: rates must be finite, `0 < rate <= 1e7`, enforced in `pickRates`, `rateFor`, and `setLiveRates` (which now filters to known codes only).
+- **R3-7 — Corrupt rates cache produced an Invalid Date.** `readCache` passed `fetchedAt` through unchecked, so `"garbage"` became `new Date('garbage')` and Settings rendered "last update: Invalid Date" while the stale check silently treated it as fresh. Fixed: `readCache` validates the date and re-validates rates through `pickRates`; invalid cache returns null.
+- **R3-8 — `loadInitial` kept negative amounts for bills/debts/goals/assets/groceries.** `safeMoney` only rejects non-numbers/non-finite/>$1bn — `-5` passed through. Fixed: new `safeNonNegative` helper, used for all amount-like fields in `loadInitial` (and the reducer sanitizers); debt interest rate clamped to 0–100.
+- **R3-9 — Raw totals in three components.** NetWorth `assetTotal`, MealGrocery total, BillsTracker total used raw `.reduce` sums — one NaN row poisoned the displayed total. Fixed: `safeMoney` per row (MealGrocery: `safeMoney(amount) * safeInt(qty)`).
+- **R3-10 — Uncapped / negative progress bars.** DebtPayoff `pct` had no 100 cap (negative remaining pushed the bar past 100%); SavingsGoals and CategoryBudgets allowed negative widths. Fixed: all clamped to 0–100.
+- **R3-11 — Challenge buttons rendered raw `${w.amount}`** (`$NaN` on a hostile row). Fixed: `safeMoney(w.amount)`.
+- **R3-12 — 'Later' bills were badged "Upcoming".** The badge mapped both `later` and `upcoming` to the Upcoming label. Fixed: later bills now show `Due <day>`.
+- **R3-13 — Form gaps.** BillsTracker form had no MAX_AMOUNT cap and accepted sub-cent amounts; MealGrocery form had no amount cap and no qty upper bound (qty 1e15 accepted); Subscriptions stored the name untrimmed; Transactions stored the date as typed (`"3"` not `"03"`). Fixed: caps/trim/zero-padding in all four forms.
+- **R3-14 — `uid()` collision risk.** `Date.now()` + 6 random base-36 chars (~2 expected collisions per 100k ids). Fixed: `crypto.randomUUID()` with a counter-based fallback.
+- **R3-15 — Cosmetic formatting.** `formatMoney(-0)` rendered `-$0.00` (fixed: `-0` normalised to `0` in `toUsdCents`/`fromUsdCents`/`formatCurrency`); `formatPercent(1e21)` rendered `1e+21%` (fixed: grouped digits for ≥1e21).
+
+## Round-3 results (after fixes)
+
+| Harness | Result |
+|---|---|
+| **Brutal-3 (new)** | **70 pass / 0 fail** (157,600 fuzz calls, 0 throws; 10,000 hostile reducer actions, 0 invalid; 100k-tx perf linear; 5.8 MB storage; rates abuse clean) |
+| **Failure harness (updated)** | **102 pass / 0 fail** |
+| **Brutal harness (round 2, updated)** | **109 pass / 0 fail** |
+| **Build** | `tsc -b && vite build` passes, no warnings, dist JS 228.80 KB |
+
+## Still open (deliberately not fixed)
+
+- Visual/mobile click-through in a real browser (no display here — GUI verified headless only).
+- Editor round-trip drift ≤ $0.01 in non-USD currencies (accepted, within a cent).
+- No JSON backup/restore, no delete confirmation/undo, no recurring transactions, no CI wiring for the three harnesses (they exist and pass; nobody runs them automatically yet).
+- Dependencies still one major behind (React 18 → 19, Vite 5 → 8, TS 5.9 → 7); `npm audit` still blocked by the registry (403).
+- `ErrorBoundary` catches render errors only, not event-handler errors (React limitation); CSV export in a click handler is sanitised, so it cannot throw.
+- `formatPercent` for values ≥ 1e21 renders grouped digits (e.g. `1,000,000,000,000,000,000,000.00%`) rather than a compact form — cosmetic only, such rates cannot occur from real data (income is capped at $1bn, amounts at $1bn).
