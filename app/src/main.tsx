@@ -4,6 +4,7 @@ import App from './App'
 import ErrorBoundary from './components/ErrorBoundary'
 import { StoreProvider } from './state/store'
 import { RatesProvider } from './state/rates'
+import { InflationProvider } from './state/inflation'
 import './styles.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
@@ -11,7 +12,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <ErrorBoundary>
       <StoreProvider>
         <RatesProvider>
-          <App />
+          <InflationProvider>
+            <App />
+          </InflationProvider>
         </RatesProvider>
       </StoreProvider>
     </ErrorBoundary>

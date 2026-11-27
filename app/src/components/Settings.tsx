@@ -1,16 +1,24 @@
+import { useRef, useState } from 'react'
 import { useStore } from '../state/store'
 import { useRates } from '../state/rates'
 import { LANGS, RTL_LANGS, t } from '../i18n/translations'
 import { CURRENCIES } from '../data/currencies'
 import { formatMoney } from '../utils/format'
 import { downloadCsv } from '../utils/exportCsv'
-import { netAmount, totalIncome } from '../utils/calculations'
+import { downloadBackup, parseBackup } from '../utils/backup'
+import { inMonth, netAmount, totalIncome } from '../utils/calculations'
 import type { Language } from '../types'
 
 export default function Settings() {
   const { state, dispatch } = useStore()
   const lang = state.settings.language
   const rates = useRates()
+  const [backupMsg, setBackupMsg] = useState('')
+  const [backupIsError, setBackupIsError] = useState(false)
+  const fileRef = useRef<HTMLInputElement | null>(null)
+  // With two years of history, the totals here are for the budget
+  // month — the all-time sum would mix 24 months together.
+  const monthTx = inMonth(state.transactions, state.month)
   const ratesTime = rates.updatedAt
     ? rates.updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     : null
@@ -23,6 +31,29 @@ export default function Settings() {
     dispatch({ type: 'SET_LANGUAGE', language: code })
     document.documentElement.lang = code
     document.documentElement.dir = RTL_LANGS.has(code) ? 'rtl' : 'ltr'
+  }
+
+  async function onImportFile(file: File | undefined) {
+    if (!file) return
+    setBackupMsg('')
+    let text: string
+    try {
+      text = await file.text()
+    } catch {
+      setBackupIsError(true)
+      setBackupMsg(t(lang, 'backupInvalid'))
+      return
+    }
+    const result = parseBackup(text)
+    if (!result.ok) {
+      // Rejected: current data is left completely untouched.
+      setBackupIsError(true)
+      setBackupMsg(`${t(lang, 'backupInvalid')} (${result.error})`)
+      return
+    }
+    dispatch({ type: 'RESTORE_STATE', state: result.state })
+    setBackupIsError(false)
+    setBackupMsg(t(lang, 'backupImported'))
   }
 
   return (
@@ -58,7 +89,7 @@ export default function Settings() {
           ))}
         </div>
         <p className="muted">
-          {t(lang, 'net')}: {formatMoney(netAmount(state.transactions), state.settings.currency)} · {t(lang, 'income')}: {formatMoney(totalIncome(state.transactions), state.settings.currency)}
+          {t(lang, 'net')}: {formatMoney(netAmount(monthTx), state.settings.currency)} · {t(lang, 'income')}: {formatMoney(totalIncome(monthTx), state.settings.currency)}
           <br />
           {rates.loading ? (
             <span>{t(lang, 'fetchingRates')}</span>
@@ -99,6 +130,41 @@ export default function Settings() {
         <button className="primary" onClick={() => downloadCsv(state)}>
           ⬇ {t(lang, 'exportCsv')}
         </button>
+      </div>
+      <div className="card">
+        <h3>{t(lang, 'backup')}</h3>
+        <p className="muted">
+          {t(lang, 'backupNote')}
+        </p>
+        <div className="row full">
+          <button
+            className="primary"
+            onClick={() => {
+              downloadBackup(state)
+              setBackupIsError(false)
+              setBackupMsg(t(lang, 'backupExported'))
+            }}
+          >
+            ⬇ {t(lang, 'exportBackup')}
+          </button>{' '}
+          <button onClick={() => fileRef.current?.click()}>
+            ⬆ {t(lang, 'importBackup')}
+          </button>
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={(e) => {
+            void onImportFile(e.target.files?.[0])
+            // Allow importing the same file twice in a row.
+            e.target.value = ''
+          }}
+        />
+        {backupMsg && (
+          <p className={backupIsError ? 'danger-text' : 'muted'}>{backupMsg}</p>
+        )}
       </div>
       <div className="card">
         <h3>{t(lang, 'resetDemo')}</h3>

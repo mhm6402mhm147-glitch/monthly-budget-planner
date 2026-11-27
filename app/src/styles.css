@@ -254,3 +254,23 @@ button.small { padding: 5px 9px; font-size: 0.85rem; }
 .lang-grid button.active { background: var(--teal); color: #fff; border-color: var(--teal); }
 
 canvas { max-width: 100%; }
+
+/* Undo toast: fixed above the footer, auto-dismissed after 8 seconds
+   by the store (see UNDO_TIMEOUT_MS in state/store.tsx). */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 76px;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--teal-dark);
+  color: #fff;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  max-width: calc(100vw - 32px);
+}
+.toast button { flex-shrink: 0; }

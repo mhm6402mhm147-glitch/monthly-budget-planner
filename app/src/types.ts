@@ -17,6 +17,35 @@ export interface Transaction {
   /** Exchange rate (units of `currency` per 1 USD) at the time of entry. */
   exchange_rate: number
   payment_method: PaymentMethod
+  /** Id of the recurring rule that generated this row, if any.
+   *  Generated rows get the deterministic id `rec-<ruleId>-<month>`,
+   *  so generation can never create the same occurrence twice. */
+  recurringRuleId?: string
+}
+
+/** A monthly recurring-transaction rule, created by the user in
+ *  Transactions. Generation is monthly only: one occurrence per
+ *  month, on `dayOfMonth` (clamped to the last day of short months),
+ *  from `startMonth` until `endMonth` or `occurrences` is reached.
+ *  Either limit may be omitted, meaning "no end". */
+export interface RecurringRule {
+  id: string
+  name: string
+  type: TransactionType
+  /** Amount stored in USD — the single base currency for the whole app. */
+  amount: number
+  category: string
+  /** Day of the month the occurrence lands on (1-31). */
+  dayOfMonth: number
+  /** First month to generate, e.g. "2026-11". */
+  startMonth: string
+  /** Last month to generate (inclusive), if the rule has an end date. */
+  endMonth?: string
+  /** Maximum number of monthly occurrences, if the rule has a count limit. */
+  occurrences?: number
+  currency: CurrencyCode
+  exchange_rate: number
+  payment_method: PaymentMethod
 }
 
 /** Demo comparison month for Analytics (clearly labelled demo in the UI). */
@@ -119,9 +148,27 @@ export interface Settings {
   currency: CurrencyCode
 }
 
+/** One month of totals-only history (previous year): no individual
+ *  transactions are kept for last year, just the two totals. */
+export interface MonthTotals {
+  month: string // YYYY-MM
+  income: number
+  expenses: number
+}
+
+/** Previous-year history: 12 months of totals only. */
+export interface PreviousYear {
+  year: number
+  months: MonthTotals[]
+}
+
 export interface AppState {
   month: string
   transactions: Transaction[]
+  /** User-created monthly recurring rules (empty for the demo seed). */
+  recurringRules: RecurringRule[]
+  /** Previous-year totals-only history (12 months). */
+  previousYear: PreviousYear
   budgets: CategoryBudget[]
   bills: Bill[]
   subscriptions: Subscription[]

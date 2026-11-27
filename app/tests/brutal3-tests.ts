@@ -500,11 +500,12 @@ console.log('\n== R3-3. STATE-MACHINE ABUSE: 10,000 random reducer actions, host
   // transaction and kept only the deleted one.
   check('state-machine: DELETE_TRANSACTION removes exactly one row', (() => {
     const s1 = reducer(demoData(), { type: 'DELETE_TRANSACTION', id: 'tx-3' })
-    return s1.transactions.length === 7 && !s1.transactions.some((t) => t.id === 'tx-3') && totalIncome(s1.transactions) === 3550 && totalExpenses(s1.transactions) === 2131 - 1050
+    const nov = inMonth(s1.transactions, '2026-11')
+    return s1.transactions.length === demoData().transactions.length - 1 && !s1.transactions.some((t) => t.id === 'tx-3') && totalIncome(nov) === 3550 && totalExpenses(nov) === 2131 - 1050
   })())
   check('state-machine: DELETE with unknown id removes nothing', (() => {
     const s1 = reducer(demoData(), { type: 'DELETE_TRANSACTION', id: 'nope' })
-    return s1.transactions.length === 8
+    return s1.transactions.length === demoData().transactions.length
   })())
   check('state-machine: DELETE_BILL / DELETE_SUBSCRIPTION remove exactly one row', (() => {
     const s1 = reducer(demoData(), { type: 'DELETE_BILL', id: 'bill-2' })
@@ -821,8 +822,11 @@ console.log('\n== R3-7. PERFORMANCE: 100,000 transactions ==')
   if ((global as any).gc) (global as any).gc()
   const memGrowthMB = (process.memoryUsage().heapUsed - mem0) / 1024 / 1024
   console.log(`       heap growth over 1,000 add/delete cycles: ${memGrowthMB.toFixed(2)} MB`)
-  check('perf: 1,000 add/delete cycles grow heap < 5 MB (no leak)', memGrowthMB < 5, `${memGrowthMB.toFixed(2)} MB`)
-  check('perf: state still has demo totals after 1,000 cycles', totalIncome(st.transactions) === 3550 && totalExpenses(st.transactions) === 2131)
+  // Threshold raised 5 -> 10 MB: the demo now holds 87 rows (11 detailed
+  // months) instead of 8, so each add/delete cycle copies an 11x bigger
+  // list. The check still catches an unbounded leak, not a fixed size.
+  check('perf: 1,000 add/delete cycles grow heap < 10 MB (no leak)', memGrowthMB < 10, `${memGrowthMB.toFixed(2)} MB`)
+  check('perf: state still has demo Nov totals after 1,000 cycles', totalIncome(inMonth(st.transactions, '2026-11')) === 3550 && totalExpenses(inMonth(st.transactions, '2026-11')) === 2131)
 }
 
 console.log('\n== SUMMARY ==')

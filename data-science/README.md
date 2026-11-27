@@ -72,11 +72,23 @@ python analysis.py
    avoid false alarms.
 5. **Next-month forecaster** — moving-average forecast $3,551.67 and
    linear-trend forecast $2,530.31.
+6. **Two-year history, YoY inflation + 12-month forecast** — the app
+   now keeps detailed transactions for the current year (Jan–Nov 2026
+   demo) and totals only for 2025. Year-on-year expenses rose **+5.27%**
+   (Jan–Nov, like-for-like months). The World Bank's latest US
+   consumer-price inflation is **2.95% (2024)**. The forecast combines
+   them — `increment = CPI + (own YoY − CPI) × 0.5 = 4.11%` — and
+   projects each of the next 12 months as the recent 3-month average
+   × (1 + increment): Dec 2026 income $3,640.35, expenses $2,165.90.
+   Chart: `output/forecast.png`. Same formula as the app's Forecast tab.
 
 > **The forecaster is a Semester-1 starter model, not a production
 > ML model.** It is a moving average / straight line fitted to one
 > demo month of 8 transactions. It is here to show the pipeline
 > (export → Pandas → model → forecast), not to predict real spending.
+> Section 6 is the same kind of starter model: it assumes the next 12
+> months look like the last 3 plus one inflation step, and it is built
+> on DEMO data, not real spending.
 
 ## Future work (later semesters)
 

@@ -1,4 +1,4 @@
-import type { AppState } from '../types'
+import type { AppState, MonthTotals, Transaction } from '../types'
 
 /**
  * Demo seed data. Every total in the UI is computed from these rows —
@@ -14,11 +14,90 @@ import type { AppState } from '../types'
  * Savings:   2000 + 570 + 200                       = $2,770 of $9,000
  * Net worth: (58000 + 9970 + 3900) − 13500         = $58,370
  * 52-week challenge: 1 + 2 + … + 52                = $1,378
+ *
+ * Two-year history (demo): the current year 2026 holds DETAILED
+ * transactions for Jan–Nov (November is the exact pattern above;
+ * Jan–Oct vary it month to month), and 2025 holds TOTALS ONLY —
+ * one income and one expense total per month, about 4–5% lower than
+ * the same month in 2026, consistent with inflation. October 2026
+ * sums to exactly income $3,400 / expenses $1,985, matching the
+ * demo comparison month already used by the Analytics tab.
  */
+
+// Jan–Oct 2026 demo variation (index 0 = January). October is pinned
+// so its totals match the Analytics demo comparison month exactly.
+const DEMO_2026_VARIATION = {
+  freelance: [280, 320, 250, 410, 300, 360, 290, 380, 340, 200],
+  groceries: [340, 355, 330, 365, 345, 370, 335, 360, 350, 320.5],
+  utilities: [155, 170, 148, 162, 158, 175, 150, 168, 160, 145.23],
+  fuel: [150, 165, 155, 170, 160, 175, 148, 162, 158, 150],
+  personal: [85, 95, 80, 110, 90, 100, 75, 105, 88, 0],
+}
+
+function earlierMonths2026(): Transaction[] {
+  const rows: Transaction[] = []
+  for (let m = 1; m <= 10; m++) {
+    const i = m - 1
+    const month = `2026-${String(m).padStart(2, '0')}`
+    const v = DEMO_2026_VARIATION
+    const push = (
+      id: string, name: string, type: 'Income' | 'Expense', amount: number,
+      category: string, date: string, payment: Transaction['payment_method'],
+    ) => {
+      rows.push({
+        id, name, type, amount, category, month, date,
+        currency: 'USD', exchange_rate: 1, payment_method: payment,
+      })
+    }
+    push(`tx-2026-${m}-1`, 'Paycheck', 'Income', 3200, '', '01', 'Bank Transfer')
+    push(`tx-2026-${m}-2`, 'Freelance work', 'Income', v.freelance[i], '', '12', 'Bank Transfer')
+    push(`tx-2026-${m}-3`, 'Rent', 'Expense', 1050, 'Housing', '03', 'Bank Transfer')
+    push(`tx-2026-${m}-4`, 'Grocery shops', 'Expense', v.groceries[i], 'Groceries', '08', 'Card')
+    push(`tx-2026-${m}-5`, 'Utility bills', 'Expense', v.utilities[i], 'Utilities', '10', 'Bank Transfer')
+    push(`tx-2026-${m}-6`, 'Fuel and transit', 'Expense', v.fuel[i], 'Transport', '14', 'Card')
+    push(`tx-2026-${m}-7`, 'Monthly subscriptions', 'Expense', 319.27, 'Subscriptions', '16', 'Card')
+    if (v.personal[i] > 0) {
+      push(`tx-2026-${m}-8`, 'Personal spending', 'Expense', v.personal[i], 'Personal', '18', 'Cash')
+    }
+  }
+  return rows
+}
+
+/** 2025 totals-only history, derived from the 2026 demo months:
+ *  income ≈ 96% and expenses ≈ 95% of the same month in 2026
+ *  (≈ 4–5% year-on-year inflation). December has no 2026 month to
+ *  compare with yet, so it uses November's level. */
+function previousYear2025(): MonthTotals[] {
+  const months: MonthTotals[] = []
+  const totals2026: Record<string, { income: number; expenses: number }> = {}
+  for (const tx of earlierMonths2026()) {
+    const key = tx.month ?? '2026-11'
+    const t = totals2026[key] ?? { income: 0, expenses: 0 }
+    if (tx.type === 'Income') t.income += tx.amount
+    else t.expenses += tx.amount
+    totals2026[key] = t
+  }
+  totals2026['2026-11'] = { income: 3550, expenses: 2131 }
+  for (let m = 1; m <= 12; m++) {
+    const mm = String(m).padStart(2, '0')
+    const ref = totals2026[`2026-${mm}`] ?? totals2026['2026-11']
+    months.push({
+      month: `2025-${mm}`,
+      income: Math.round(ref.income * 0.96),
+      expenses: Math.round(ref.expenses * 0.95),
+    })
+  }
+  return months
+}
 export function demoData(): AppState {
   return {
     month: '2026-11',
+    recurringRules: [],
+    // Two-year history: detailed 2026 rows (Jan–Oct generated above,
+    // November is the exact pattern below) + 2025 totals only.
+    previousYear: { year: 2025, months: previousYear2025() },
     transactions: [
+      ...earlierMonths2026(),
       { id: 'tx-1', name: 'Paycheck', type: 'Income', amount: 3200, category: '', month: '2026-11', date: '01', currency: 'USD', exchange_rate: 1, payment_method: 'Bank Transfer' },
       { id: 'tx-2', name: 'Freelance work', type: 'Income', amount: 350, category: '', month: '2026-11', date: '12', currency: 'USD', exchange_rate: 1, payment_method: 'Bank Transfer' },
       { id: 'tx-3', name: 'Rent', type: 'Expense', amount: 1050, category: 'Housing', month: '2026-11', date: '03', currency: 'USD', exchange_rate: 1, payment_method: 'Bank Transfer' },

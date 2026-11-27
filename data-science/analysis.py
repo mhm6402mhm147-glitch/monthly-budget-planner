@@ -149,7 +149,204 @@ def main() -> None:
     print("With several months of real data, fit a proper time-series")
     print("model (e.g. seasonal / ARIMA) in Semester 4.")
     print()
+
+    # 6. Two-year history, YoY inflation + World Bank CPI, 12-month ----
+    # forecast (mirrors the app's History and Forecast tabs, same
+    # formula and same demo figures — see utils/forecast.ts).
+    run_history_forecast()
+    print()
     print("Done. Charts in output/.")
+
+
+# --- Section 6 helpers (two-year demo history, YoY, CPI, forecast) ---
+
+# Jan-Oct 2026 demo variation (index 0 = January), mirroring the app's
+# demoData.ts exactly. November 2026 is the 8 demo rows in the CSV.
+# October sums to income $3,400 / expenses $1,985, matching the
+# Analytics demo comparison month.
+DEMO_2026_VARIATION = {
+    "freelance": [280, 320, 250, 410, 300, 360, 290, 380, 340, 200],
+    "groceries": [340, 355, 330, 365, 345, 370, 335, 360, 350, 320.50],
+    "utilities": [155, 170, 148, 162, 158, 175, 150, 168, 160, 145.23],
+    "fuel": [150, 165, 155, 170, 160, 175, 148, 162, 158, 150],
+    "personal": [85, 95, 80, 110, 90, 100, 75, 105, 88, 0],
+}
+
+
+def build_demo_history() -> pd.DataFrame:
+    """Two years of DEMO monthly totals (not real data).
+
+    Current year 2026: detailed transactions per month (the CSV holds
+    November; Jan-Oct are rebuilt from the same per-month tables the
+    app uses). Previous year 2025: TOTALS ONLY — income ~96% and
+    expenses ~95% of the same month in 2026, i.e. ~4-5% YoY inflation.
+    """
+    rows = []
+    v = DEMO_2026_VARIATION
+    for m in range(1, 11):
+        i = m - 1
+        income = 3200 + v["freelance"][i]
+        expenses = (
+            1050 + v["groceries"][i] + v["utilities"][i] + v["fuel"][i]
+            + 319.27 + v["personal"][i]
+        )
+        rows.append({"month": f"2026-{m:02d}", "income": income, "expenses": expenses})
+    rows.append({"month": "2026-11", "income": 3550.0, "expenses": 2131.0})
+    hist = pd.DataFrame(rows)
+    prev = hist.copy()
+    prev["month"] = prev["month"].str.replace("2026", "2025", regex=False)
+    prev["income"] = (prev["income"] * 0.96).round()
+    prev["expenses"] = (prev["expenses"] * 0.95).round()
+    dec = pd.DataFrame([{"month": "2025-12", "income": 3408.0, "expenses": 2024.0}])
+    prev = pd.concat([prev, dec], ignore_index=True)
+    return hist, prev
+
+
+def yoy_pct(current: float, previous: float) -> float | None:
+    """Year-on-year change in percent: (this year - last year) / last year.
+
+    YoY compares the SAME month a year apart, so seasonal spending
+    (e.g. higher winter utility bills) cancels out. Returns None when
+    last year's value is missing or zero (no base to compare against).
+    """
+    if previous is None or previous <= 0:
+        return None
+    return (current - previous) / previous * 100
+
+
+def fetch_world_bank_cpi(timeout: int = 8) -> tuple[float | None, int | None]:
+    """Latest annual US consumer-price inflation (World Bank API, no key).
+
+    Indicator FP.CPI.TOTL.ZG, country US. Returns (value %, year) for
+    the most recent non-null row, or (None, None) when offline or the
+    response is unusable — the caller then falls back to the user's
+    own YoY rate, and the script never crashes on a failed fetch.
+    """
+    import json
+    import urllib.request
+
+    url = (
+        "https://api.worldbank.org/v2/country/US/indicator/FP.CPI.TOTL.ZG"
+        "?format=json&per_page=5"
+    )
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "budget-planner-ds/1.0"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        rows = data[1] if isinstance(data, list) and len(data) > 1 else []
+        for row in rows:
+            value = row.get("value")
+            year = int(row.get("date")) if str(row.get("date")).isdigit() else None
+            if isinstance(value, (int, float)) and year:
+                # Keep full precision (like the app's pickCpi): rounding
+                # to 2dp here would drift the forecast ~$0.12/year.
+                return round(float(value), 4), year
+    except Exception as exc:  # offline / timeout / bad response — fall back
+        print(f"  (World Bank fetch failed: {exc}; using own YoY instead)")
+    return None, None
+
+
+def run_history_forecast() -> None:
+    """Section 6: two-year history, YoY inflation, CPI, 12-month forecast."""
+    hist, prev = build_demo_history()
+    # Per-month YoY: match 2026 months to the same month in 2025.
+    prev_by_mm = {m[5:]: (inc, exp) for m, inc, exp in
+                  zip(prev["month"], prev["income"], prev["expenses"])}
+    print("== 6. Two-year history + YoY inflation (DEMO data) ==")
+    print("Current year 2026: detailed transactions per month.")
+    print("Previous year 2025: TOTALS ONLY (no individual transactions kept).")
+    yoy_list = []
+    for _, r in hist.iterrows():
+        p_inc, p_exp = prev_by_mm[r["month"][5:]]
+        y = yoy_pct(r["expenses"], p_exp)
+        yoy_list.append(y)
+        print(f"  {r['month']}: income ${r['income']:,.0f}, expenses ${r['expenses']:,.2f}"
+              f"  | Nov-style YoY expenses: {y:+.2f}% (vs 2025: ${p_exp:,.0f})")
+    # Overall YoY over like-for-like months (Jan-Nov in both years).
+    cur_exp = hist["expenses"].sum()
+    prev_exp = sum(prev_by_mm[m[5:]][1] for m in hist["month"])
+    overall_yoy = yoy_pct(cur_exp, prev_exp)
+    print(f"Overall YoY expenses (Jan-Nov, like-for-like): {overall_yoy:+.2f}%")
+    print()
+    print("What YoY means: each month is compared with the SAME month a")
+    print("year earlier, so normal seasonal ups and downs cancel out and")
+    print("what is left is the real change in spending.")
+    print()
+
+    # Two inflation sources, combined the same way as the app.
+    cpi, cpi_year = fetch_world_bank_cpi()
+    if cpi is not None:
+        print(f"Web CPI inflation (World Bank, {cpi_year}): {cpi:.2f}%")
+        increment = cpi + (overall_yoy - cpi) * 0.5
+        print("Why two sources: the web CPI says what prices in general are")
+        print("doing; your own YoY says what YOUR spending is doing. The")
+        print("forecast starts from CPI and moves halfway toward your trend:")
+        print(f"  increment = CPI + (own YoY - CPI) x 0.5")
+        print(f"            = {cpi:.2f} + ({overall_yoy:.2f} - {cpi:.2f}) x 0.5 = {increment:.2f}%")
+    else:
+        increment = overall_yoy
+        print("Web CPI unavailable (offline) — falling back to your own YoY")
+        print(f"  increment = own YoY = {increment:.2f}%")
+    print()
+
+    # 12-month forecast: recent 3-month average x (1 + increment).
+    last3 = hist.tail(3)
+    # Round the averages to cents first, exactly like the app's
+    # recentAverage() — otherwise the forecast drifts by a cent.
+    avg_inc = round(float(last3["income"].mean()), 2)
+    avg_exp = round(float(last3["expenses"].mean()), 2)
+    factor = 1 + increment / 100
+    print(f"Recent 3-month average (Sep-Nov 2026): income ${avg_inc:,.2f}, "
+          f"expenses ${avg_exp:,.2f}")
+    print("Forecast = recent average x (1 + increment), same for all 12 months.")
+    months = pd.period_range("2026-12", periods=12, freq="M")
+    f_inc = round(avg_inc * factor, 2)
+    f_exp = round(avg_exp * factor, 2)
+    print("== 12-month forecast (simple model, NOT a guarantee) ==")
+    print(f"  {'Month':<10}{'Income':>12}{'Expenses':>12}{'Net':>12}  vs same month last year (expenses)")
+    total_inc = total_exp = 0.0
+    for per in months:
+        m = str(per)
+        last = hist[hist["month"] == f"{int(m[:4]) - 1}{m[4:]}"]
+        if last.empty:
+            last = prev[prev["month"] == f"{int(m[:4]) - 1}{m[4:]}"]
+        ly = yoy_pct(f_exp, float(last["expenses"].iloc[0])) if not last.empty else None
+        total_inc += f_inc
+        total_exp += f_exp
+        print(f"  {m:<10}${f_inc:>11,.2f}${f_exp:>11,.2f}${f_inc - f_exp:>11,.2f}  "
+              f"{ly:+.2f}%" if ly is not None else f"  {m:<10}${f_inc:>11,.2f}${f_exp:>11,.2f}${f_inc - f_exp:>11,.2f}  —")
+    print(f"  Year-end totals: income ${total_inc:,.2f}, expenses ${total_exp:,.2f}, "
+          f"net ${total_inc - total_exp:,.2f}")
+    print()
+    print("Limits of this forecast: it assumes the next 12 months look like")
+    print("the last 3 months plus one inflation step. It cannot predict a")
+    print("job change, a big one-off purchase, or inflation moving sharply.")
+    print("It is a Semester-1 starter model for a portfolio, not a promise")
+    print("about the future. With real data over several years, a proper")
+    print("time-series model (seasonal / ARIMA) would replace it.")
+    print("All figures above are DEMO data from the app's seed, not real spending.")
+
+    # Chart: projected expenses vs same month last year.
+    labels = [str(p) for p in months]
+    last_year_exp = []
+    for m in labels:
+        ly = f"{int(m[:4]) - 1}{m[4:]}"
+        row = hist[hist["month"] == ly]
+        if row.empty:
+            row = prev[prev["month"] == ly]
+        last_year_exp.append(float(row["expenses"].iloc[0]) if not row.empty else 0)
+    x = np.arange(len(labels))
+    plt.figure(figsize=(10, 4))
+    plt.bar(x - 0.2, last_year_exp, width=0.4, label="Same month last year")
+    plt.bar(x + 0.2, [f_exp] * 12, width=0.4, label="Forecast")
+    plt.xticks(x, labels, rotation=45)
+    plt.ylabel("USD")
+    plt.title("Projected monthly expenses vs same month last year (DEMO)")
+    plt.legend()
+    plt.tight_layout()
+    plt.savefig(OUT / "forecast.png")
+    plt.close()
+    print("Chart saved: output/forecast.png")
 
 
 if __name__ == "__main__":

@@ -15,12 +15,15 @@ import NetWorth from './components/NetWorth'
 import MealGrocery from './components/MealGrocery'
 import Analytics from './components/Analytics'
 import Settings from './components/Settings'
+import History from './components/History'
+import Forecast from './components/Forecast'
 
 export type Page =
   | 'dashboard' | 'transactions' | 'budgets' | 'bills' | 'paycheck'
   | 'subscriptions' | 'debt' | 'savings' | 'networth' | 'meal' | 'analytics' | 'settings' | 'remaining'
+  | 'history' | 'forecast'
 
-const MORE_PAGES: Page[] = ['budgets', 'bills', 'paycheck', 'subscriptions', 'debt', 'savings', 'networth', 'meal', 'analytics']
+const MORE_PAGES: Page[] = ['budgets', 'bills', 'paycheck', 'subscriptions', 'debt', 'savings', 'networth', 'meal', 'analytics', 'history', 'forecast']
 
 const FOOTER_PAGES: { page: Page; icon: string }[] = [
   { page: 'dashboard', icon: '🏠' },
@@ -44,11 +47,13 @@ function pageLabel(lang: Parameters<typeof t>[0], page: Page): string {
     case 'analytics': return t(lang, 'analytics')
     case 'settings': return t(lang, 'settings')
     case 'remaining': return t(lang, 'remainingBudget')
+    case 'history': return t(lang, 'history')
+    case 'forecast': return t(lang, 'forecast')
   }
 }
 
 export default function App() {
-  const { state, dispatch } = useStore()
+  const { state, dispatch, lastDeleted, undoDelete } = useStore()
   const lang = state.settings.language
   const [page, setPage] = useState<Page>('dashboard')
   const [menuOpen, setMenuOpen] = useState(false)
@@ -60,6 +65,21 @@ export default function App() {
     document.documentElement.lang = lang
     document.documentElement.dir = RTL_LANGS.has(lang) ? 'rtl' : 'ltr'
   }, [lang])
+
+  // Keyboard undo: Ctrl/Cmd+Z restores the deleted transaction, but
+  // never hijacks typing inside a form field.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (!lastDeleted) return
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return
+      const el = e.target as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
+      e.preventDefault()
+      undoDelete()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [lastDeleted, undoDelete])
 
   function go(p: Page) {
     setPage(p)
@@ -111,6 +131,8 @@ export default function App() {
         {page === 'meal' && <MealGrocery />}
         {page === 'analytics' && <Analytics />}
         {page === 'settings' && <Settings />}
+        {page === 'history' && <History />}
+        {page === 'forecast' && <Forecast />}
         {page === 'remaining' && (
           <div>
             <h2 className="page-title">{t(lang, 'remainingBudget')}</h2>
@@ -128,6 +150,13 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {lastDeleted && (
+        <div className="toast" role="status">
+          <span>{t(lang, 'transactionDeleted')}: {lastDeleted.tx.name}</span>
+          <button className="primary" onClick={undoDelete}>{t(lang, 'undo')}</button>
+        </div>
+      )}
 
       <footer className="footer">
         {FOOTER_PAGES.map(({ page: p, icon }) => (
