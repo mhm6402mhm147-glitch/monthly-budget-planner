@@ -1,1 +1,45 @@
-{"$schema":"https://schema.tauri.app/config/2","app":{"security":{"csp":"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:"},"windows":[{"fullscreen":false,"height":800,"resizable":true,"title":"Monthly Budget Planner","width":1200}],"withGlobalTauri":true},"build":{"beforeBuildCommand":"npm run build:web","beforeDevCommand":"npm run web","devUrl":"http://localhost:8080","frontendDist":"../www"},"bundle":{"active":true,"category":"Finance","copyright":"","description":"Complete Monthly Budget Planner software — dashboard, monthly budget, transactions, bills, subscriptions, debt payoff, savings goals, net worth, and meal & grocery planner.","icon":["icons/icon.png"],"longDescription":"","shortDescription":"Monthly Budget Planner","targets":["deb","appimage","msi","nsis","dmg","app"]},"identifier":"com.monthlybudget.planner","productName":"Monthly Budget Planner","version":"1.0.0"}
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:"
+    },
+    "windows": [
+      {
+        "fullscreen": false,
+        "height": 800,
+        "resizable": true,
+        "title": "Monthly Budget Planner",
+        "width": 1200
+      }
+    ],
+    "withGlobalTauri": true
+  },
+  "build": {
+    "beforeBuildCommand": "npm run build:web",
+    "beforeDevCommand": "npm run web",
+    "devUrl": "http://localhost:8080",
+    "frontendDist": "../app/dist"
+  },
+  "bundle": {
+    "active": true,
+    "category": "Finance",
+    "copyright": "",
+    "icon": [
+      "icons/icon.png"
+    ],
+    "longDescription": "",
+    "shortDescription": "Monthly Budget Planner",
+    "targets": [
+      "deb",
+      "appimage",
+      "msi",
+      "nsis",
+      "dmg",
+      "app"
+    ]
+  },
+  "identifier": "com.monthlybudget.planner",
+  "productName": "Monthly Budget Planner",
+  "version": "1.0.0"
+}

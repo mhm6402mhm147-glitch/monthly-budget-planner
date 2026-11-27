@@ -101,3 +101,16 @@ Downloaded artifacts will be placed in `releases/` in this checkout.
 - `e1b56819` — Repair app tree on main + packaging scripts (50 files)
 - `a06c2001` — Delete misplaced `src/App.tsx` (plus `BillsTracker.tsx`
   and `CategoryBudgets.tsx` removed in later cleanup commits)
+
+## Fix round — 2026-11-27 (ChatGPT, details-only)
+
+First Actions run (commit 1e6b671, 08:51 PKT): Android APK SUCCEEDED (debug APK, 4.6 MB). Windows + macOS/Linux Tauri jobs FAILED on `tauri.conf.json` bundle `description` (invalid in Tauri v2) and `vite.resolveConfig is not a function`. Windows Python job FAILED: 11 tests failed, 263 passed.
+
+ChatGPT (details only, no file contents given) delivered a revised Desktop Build Fixes ZIP. Applied and verified locally:
+- `scripts/packaging/fix-tauri-config.mjs` (new) migrates bundle.description to a supported v2 field and sets frontendDist to the resolved Vite output (`../app/dist`); run locally, config generated clean.
+- `scripts/packaging/tauri-web-output.mjs` (new) resolves Vite output via Vite 5's ESM entry (fixes the resolveConfig error).
+- `scripts/packaging/tauri.mjs` (revised) invokes the npm-installed @tauri-apps/cli v2 directly, runs fix-tauri-config.mjs first.
+- `app/package.json`: added `"build:web": "npm run build"` — ChatGPT's scripts require it and it did not exist. Verified `npm run build` passes (55 modules, dist/index.html exists).
+- One data note: the long bundle description text was dropped by the migration (shortDescription already existed, longDescription was an empty string, not null) — cosmetic only.
+- Workflows updated in this ZIP (remove the separate Vite verify step, drop Tauri v1 legacy path) — workflow files cannot be pushed via the API and must be uploaded via the GitHub website.
+- Windows Python: NOT fixed. ChatGPT could not see the private test suite (details-only basis). It added only a standalone diagnostics file `python-native/tests/test_sqlite_platform_primitives.py` (not pushed here; it does not fix the 11 failing tests). The 11 Windows Python failures remain open.

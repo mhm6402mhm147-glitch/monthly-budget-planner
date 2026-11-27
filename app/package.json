@@ -19,7 +19,8 @@
   "scripts": {
     "build": "tsc -b && vite build",
     "dev": "vite",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:web": "npm run build"
   },
   "type": "module",
   "version": "1.0.0"

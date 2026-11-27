@@ -1,6 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { app, frontendOutput, json, root, run, scratch } from './frontend.mjs';
+import { app, json, root, run, scratch } from './frontend.mjs';
 
 const platforms = {
   win32: { slug: 'windows', targets: ['nsis', 'msi'], extensions: ['.exe', '.msi'] },
@@ -11,10 +11,9 @@ const platform = platforms[process.platform];
 if (!platform) throw new Error(`Unsupported Tauri build platform ${process.platform}`);
 
 const tauri = path.join(root, 'src-tauri');
-const configPath = ['tauri.conf.json', 'tauri.conf.json5', 'Tauri.toml']
-  .map(filename => path.join(tauri, filename)).find(existsSync);
-if (!configPath || !existsSync(path.join(tauri, 'Cargo.toml'))) {
-  throw new Error('The repository must contain its existing src-tauri scaffold and configuration.');
+const configPath = path.join(tauri, 'tauri.conf.json');
+if (!existsSync(configPath) || !existsSync(path.join(tauri, 'Cargo.toml'))) {
+  throw new Error('Expected src-tauri/tauri.conf.json and src-tauri/Cargo.toml.');
 }
 
 const paths = [app, root, path.join(scratch, 'tools')].map(dir => path.join(dir, 'node_modules', '@tauri-apps', 'cli', 'package.json'));
@@ -24,24 +23,23 @@ if (!cliManifest) {
 }
 const cli = json(cliManifest);
 const major = Number(cli.version.split('.')[0]);
-if (major !== 1 && major !== 2) throw new Error(`Unsupported Tauri CLI version: ${cli.version}`);
+if (major !== 2) {
+  throw new Error(`This project requires @tauri-apps/cli v2 to match the Rust project; found ${cli.version}.`);
+}
 const cliPath = path.join(path.dirname(cliManifest), typeof cli.bin === 'string' ? cli.bin : cli.bin.tauri);
 
-const built = await frontendOutput();
-const frontend = path.relative(tauri, built).split(path.sep).join('/');
-const bundle = { active: true, targets: platform.targets,
-  ...(process.platform === 'win32' ? { windows: {
-    certificateThumbprint: null, ...(major === 2 ? { signCommand: null } : {}),
-  } } : {}),
+run(process.execPath, [path.join(root, 'scripts', 'packaging', 'fix-tauri-config.mjs'), configPath]);
+
+const bundle = {
+  active: true,
+  targets: platform.targets,
+  createUpdaterArtifacts: false,
+  ...(process.platform === 'win32' ? { windows: { certificateThumbprint: null, signCommand: null } } : {}),
   ...(process.platform === 'darwin' ? { macOS: { signingIdentity: null } } : {}),
 };
-const overlay = major === 2 ? {
-  build: { beforeBuildCommand: null, frontendDist: frontend },
-  bundle: { ...bundle, createUpdaterArtifacts: false },
-} : {
-  build: { beforeBuildCommand: null, distDir: frontend },
-  tauri: { bundle, updater: { active: false } },
-};
+// Keep the real build hook. Resolving a Vite module here is unnecessary because
+// this repo's output directory is app/dist, declared in the Tauri config itself.
+const overlay = { bundle };
 mkdirSync(scratch, { recursive: true });
 const overlayPath = path.join(scratch, `tauri-${platform.slug}.json`);
 writeFileSync(overlayPath, JSON.stringify(overlay, null, 2) + '\n');
@@ -50,17 +48,13 @@ const target = path.join(scratch, 'tauri-target');
 const env = { ...process.env, CARGO_TARGET_DIR: target,
   TAURI_APP_PATH: tauri, TAURI_FRONTEND_PATH: app };
 const args = ['build', '--config', overlayPath];
-// Use the existing npm script on v2 when it is the standard CLI delegate.
-// Otherwise invoke that same installed CLI from the repository root.
-const manifest = json(path.join(app, 'package.json'));
-if (major === 2 && manifest.scripts?.tauri?.trim() === 'tauri') {
-  if (process.platform === 'win32') {
-    // Pass arguments without cmd.exe interpolation, including spaces in the checkout path.
-    const npmCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
-    if (existsSync(npmCli)) run(process.execPath, [npmCli, 'run', 'tauri', '--', ...args], { cwd: app, env });
-    else run(process.execPath, [cliPath, ...args], { env });
-  } else run('npm', ['run', 'tauri', '--', ...args], { cwd: app, env });
-} else run(process.execPath, [cliPath, ...args], { env });
+// Invoke the project's npm-installed Tauri CLI directly, from the frontend
+// directory. The environment locates the separate Rust project explicitly.
+run(process.execPath, [cliPath, ...args], { cwd: app, env });
+const builtIndex = path.resolve(tauri, json(configPath).build.frontendDist, 'index.html');
+if (!existsSync(builtIndex)) {
+  throw new Error(`The build:web hook did not create ${builtIndex}. Set PACKAGING_WEB_DIR to the actual output.`);
+}
 
 const artifact = path.join(scratch, 'artifacts', `tauri-${platform.slug}`);
 mkdirSync(artifact, { recursive: true });
