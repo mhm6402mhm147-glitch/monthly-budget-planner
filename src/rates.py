@@ -11,6 +11,176 @@ import sqlite3
 PRIMARY = "https://open.er-api.com/v6/latest/USD"
 FALLBACK = "https://api.frankfurter.app/latest?from=USD"
 SOURCES = [(PRIMARY, "ExchangeRate-API"), (FALLBACK, "Frankfurter")]
+"""All circulating fiat currencies (ISO 4217, active codes as of
+November 2026, cross-checked against the ISO 4217 list and the live
+er-api response) — 154 codes. Excluded on purpose: funds /
+unit-of-account codes (BOV, CHE, CHW, CLF, COU, MXV, USN, UYI, UYW,
+VED), supranational / bond-market units (XSU, XUA, XBA, XBB, XBC, XBD,
+XAD, XTS, XXX), precious metals (XAG, XAU, XPD, XPT) and the IMF's
+SDR (XDR), and historic codes (ANG, BGN, HRK, SLL, ZWL, ...).
+The live source (er-api) returns rates for 152 of these; KPW and SVC
+are not covered by it and use the fixed fallback rates in FIXED
+(SVC is pegged 8.75/USD; KPW uses the official ~900/USD rate)."""
+ALL_CURRENCIES = (
+    ("AED", "United Arab Emirates dirham"),
+    ("AFN", "Afghan afghani"),
+    ("ALL", "Albanian lek"),
+    ("AMD", "Armenian dram"),
+    ("AOA", "Angolan kwanza"),
+    ("ARS", "Argentine peso"),
+    ("AUD", "Australian dollar"),
+    ("AWG", "Aruban florin"),
+    ("AZN", "Azerbaijani manat"),
+    ("BAM", "Bosnia and Herzegovina convertible mark"),
+    ("BBD", "Barbados dollar"),
+    ("BDT", "Bangladeshi taka"),
+    ("BHD", "Bahraini dinar"),
+    ("BIF", "Burundian franc"),
+    ("BMD", "Bermudian dollar"),
+    ("BND", "Brunei dollar"),
+    ("BOB", "Boliviano"),
+    ("BRL", "Brazilian real"),
+    ("BSD", "Bahamian dollar"),
+    ("BTN", "Bhutanese ngultrum"),
+    ("BWP", "Botswana pula"),
+    ("BYN", "Belarusian rubel"),
+    ("BZD", "Belize dollar"),
+    ("CAD", "Canadian dollar"),
+    ("CDF", "Congolese franc"),
+    ("CHF", "Swiss franc"),
+    ("CLP", "Chilean peso"),
+    ("CNY", "Chinese yuan"),
+    ("COP", "Colombian peso"),
+    ("CRC", "Costa Rican colon"),
+    ("CUP", "Cuban peso"),
+    ("CVE", "Cape Verdean escudo"),
+    ("CZK", "Czech koruna"),
+    ("DJF", "Djiboutian franc"),
+    ("DKK", "Danish krone"),
+    ("DOP", "Dominican peso"),
+    ("DZD", "Algerian dinar"),
+    ("EGP", "Egyptian pound"),
+    ("ERN", "Eritrean nakfa"),
+    ("ETB", "Ethiopian birr"),
+    ("EUR", "Euro"),
+    ("FJD", "Fijian dollar"),
+    ("FKP", "Falkland Islands pound"),
+    ("GBP", "Pound sterling"),
+    ("GEL", "Georgian lari"),
+    ("GHS", "Ghanaian cedi"),
+    ("GIP", "Gibraltar pound"),
+    ("GMD", "Gambian dalasi"),
+    ("GNF", "Guinean franc"),
+    ("GTQ", "Guatemalan quetzal"),
+    ("GYD", "Guyanese dollar"),
+    ("HKD", "Hong Kong dollar"),
+    ("HNL", "Honduran lempira"),
+    ("HTG", "Haitian gourde"),
+    ("HUF", "Hungarian forint"),
+    ("IDR", "Indonesian rupiah"),
+    ("ILS", "Israeli new shekel"),
+    ("INR", "Indian rupee"),
+    ("IQD", "Iraqi dinar"),
+    ("IRR", "Iranian rial"),
+    ("ISK", "Icelandic króna"),
+    ("JMD", "Jamaican dollar"),
+    ("JOD", "Jordanian dinar"),
+    ("JPY", "Japanese yen"),
+    ("KES", "Kenyan shilling"),
+    ("KGS", "Kyrgyzstani som"),
+    ("KHR", "Cambodian riel"),
+    ("KMF", "Comoro franc"),
+    ("KPW", "North Korean won"),
+    ("KRW", "South Korean won"),
+    ("KWD", "Kuwaiti dinar"),
+    ("KYD", "Cayman Islands dollar"),
+    ("KZT", "Kazakhstani tenge"),
+    ("LAK", "Lao kip"),
+    ("LBP", "Lebanese pound"),
+    ("LKR", "Sri Lankan rupee"),
+    ("LRD", "Liberian dollar"),
+    ("LSL", "Lesotho loti"),
+    ("LYD", "Libyan dinar"),
+    ("MAD", "Moroccan dirham"),
+    ("MDL", "Moldovan leu"),
+    ("MGA", "Malagasy ariary"),
+    ("MKD", "Macedonian denar"),
+    ("MMK", "Myanmar kyat"),
+    ("MNT", "Mongolian tögrög"),
+    ("MOP", "Macanese pataca"),
+    ("MRU", "Mauritanian ouguiya"),
+    ("MUR", "Mauritian rupee"),
+    ("MVR", "Maldivian rufiyaa"),
+    ("MWK", "Malawian kwacha"),
+    ("MXN", "Mexican peso"),
+    ("MYR", "Malaysian ringgit"),
+    ("MZN", "Mozambican metical"),
+    ("NAD", "Namibian dollar"),
+    ("NGN", "Nigerian naira"),
+    ("NIO", "Nicaraguan córdoba"),
+    ("NOK", "Norwegian krone"),
+    ("NPR", "Nepalese rupee"),
+    ("NZD", "New Zealand dollar"),
+    ("OMR", "Omani rial"),
+    ("PAB", "Panamanian balboa"),
+    ("PEN", "Peruvian sol"),
+    ("PGK", "Papua New Guinean kina"),
+    ("PHP", "Philippine peso"),
+    ("PKR", "Pakistani rupee"),
+    ("PLN", "Polish złoty"),
+    ("PYG", "Paraguayan guaraní"),
+    ("QAR", "Qatari riyal"),
+    ("RON", "Romanian leu"),
+    ("RSD", "Serbian dinar"),
+    ("RUB", "Russian ruble"),
+    ("RWF", "Rwandan franc"),
+    ("SAR", "Saudi riyal"),
+    ("SBD", "Solomon Islands dollar"),
+    ("SCR", "Seychelles rupee"),
+    ("SDG", "Sudanese pound"),
+    ("SEK", "Swedish krona"),
+    ("SGD", "Singapore dollar"),
+    ("SHP", "Saint Helena pound"),
+    ("SLE", "Sierra Leonean leone"),
+    ("SOS", "Somali shilling"),
+    ("SRD", "Surinamese dollar"),
+    ("SSP", "South Sudanese pound"),
+    ("STN", "São Tomé and Príncipe dobra"),
+    ("SVC", "Salvadoran colón"),
+    ("SYP", "Syrian pound"),
+    ("SZL", "Swazi lilangeni"),
+    ("THB", "Thai baht"),
+    ("TJS", "Tajikistani somoni"),
+    ("TMT", "Turkmenistani manat"),
+    ("TND", "Tunisian dinar"),
+    ("TOP", "Tongan paʻanga"),
+    ("TRY", "Turkish lira"),
+    ("TTD", "Trinidad and Tobago dollar"),
+    ("TWD", "New Taiwan dollar"),
+    ("TZS", "Tanzanian shilling"),
+    ("UAH", "Ukrainian hryvnia"),
+    ("UGX", "Ugandan shilling"),
+    ("USD", "United States dollar"),
+    ("UYU", "Uruguayan peso"),
+    ("UZS", "Uzbekistani sum"),
+    ("VES", "Venezuelan bolívar soberano"),
+    ("VND", "Vietnamese đồng"),
+    ("VUV", "Vanuatu vatu"),
+    ("WST", "Samoan tala"),
+    ("XAF", "Central African CFA franc"),
+    ("XCD", "East Caribbean dollar"),
+    ("XCG", "Caribbean guilder"),
+    ("XOF", "West African CFA franc"),
+    ("XPF", "CFP franc (franc Pacifique)"),
+    ("YER", "Yemeni rial"),
+    ("ZAR", "South African rand"),
+    ("ZMW", "Zambian kwacha"),
+    ("ZWG", "Zimbabwe Gold"),
+)
+
+CURRENCY_CODES = frozenset(code for code, _ in ALL_CURRENCIES)
+CURRENCY_NAMES = dict(ALL_CURRENCIES)
+
 FIXED = {
     "USD": 1,
     "EUR": 0.86,
@@ -27,6 +197,12 @@ FIXED = {
     "BDT": 122,
     "NGN": 1460,
     "KES": 129,
+    # Pegged / official rates for the two codes no live source covers:
+    # SVC is hard-pegged to the USD at 8.75; KPW uses the official
+    # ~900/USD rate. Every other currency without a live/cached rate
+    # is shown in USD (see quote() "available" flag).
+    "SVC": 8.75,
+    "KPW": 900,
 }
 HOUR = 3600
 KEY = "exchange_rates"
@@ -94,9 +270,17 @@ class Rates:
         # hour, so clamp the retry to it.
         retry = attempt + HOUR - time()
         retry = 0 if retry <= 0 else HOUR if retry > HOUR else retry
+        # "available" tells the UI whether this currency has any real
+        # rate (live, cached or fixed). A supported currency with no
+        # rate at all (never fetched, nothing cached, not in FIXED)
+        # keeps rate 1 so old callers/tests still see the USD fallback,
+        # but the app displays amounts in USD instead of at a
+        # meaningless 1:1 rate — see Planner.display_currency.
+        available = bool(quote) or currency in FIXED
         return {
             "rate": quote["rate"] if quote else FIXED.get(currency, 1),
             "live": live,
+            "available": available,
             "source": quote["source"] if quote else None,
             "time": datetime.fromtimestamp(quote["updated"]) if quote else None,
             "retry": retry,
@@ -164,7 +348,7 @@ class Rates:
                 quotes = {
                     currency: {"rate": value, "source": source, "updated": timestamp}
                     for currency, value in rates.items()
-                    if currency in FIXED
+                    if currency in CURRENCY_CODES
                     and currency != "USD"
                     and type(value) in (int, float)
                     and isfinite(value)

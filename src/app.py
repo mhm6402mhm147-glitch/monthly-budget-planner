@@ -10,7 +10,6 @@ from babel.dates import format_date
 from babel.numbers import (
     format_currency,
     format_percent,
-    get_currency_name,
     parse_decimal,
 )
 
@@ -18,16 +17,19 @@ from .analytics import analyze, bill_alerts, categories, due_date, month_shift, 
 from .applog import log_exception
 from .database import Database
 from .i18n import LANGUAGES, RTL, translate
-from .rates import FIXED, Rates, cents_from, display_value
+from .rates import (
+    ALL_CURRENCIES,
+    CURRENCY_CODES,
+    CURRENCY_NAMES,
+    Rates,
+    cents_from,
+    display_value,
+)
+from .themes import DEFAULT_SCHEME, SCHEMES, is_color_scheme
 
-TEAL = "#0F4C5C"
-GOLD = "#E9C46A"
-DARK = "#103842"
-INK = "#15333A"
-MUTED = "#51676B"
-PAPER = "#F1F5F2"
-LINE = "#DBE6E1"
-RED = "#943B33"
+# Colours come from the active colour scheme (src/themes.py) via
+# Planner.apply_palette(); the attributes below (self.teal,
+# self.accent, ...) are set in __init__ before the first render.
 DecimalStep = Decimal("0.01")
 
 PRIMARY = (
@@ -77,9 +79,14 @@ class Planner:
         if language != self.language:
             db.set_setting("language", "en")
         currency = db.setting("currency", "USD")
-        self.currency = currency if currency in FIXED else "USD"
+        self.currency = currency if currency in CURRENCY_CODES else "USD"
         if currency != self.currency:
             db.set_setting("currency", "USD")
+        scheme = db.setting("color_scheme", DEFAULT_SCHEME)
+        self.color_scheme = scheme if is_color_scheme(scheme) else DEFAULT_SCHEME
+        if scheme != self.color_scheme:
+            db.set_setting("color_scheme", DEFAULT_SCHEME)
+        self.apply_palette()
         lead_days = db.setting("bill_lead_days", 7)
         self.lead_days = (
             lead_days if type(lead_days) is int and 1 <= lead_days <= 30 else 7
@@ -94,6 +101,53 @@ class Planner:
     @property
     def rtl(self):
         return self.language in RTL
+
+    def apply_palette(self):
+        """Point the palette attributes at the active colour scheme
+        (src/themes.py). Every coloured control reads these, so
+        switching schemes recolours the whole app."""
+        palette = SCHEMES[self.color_scheme]
+        self.teal = palette["primary"]
+        self.accent = palette["accent"]
+        self.dark = palette["dark"]
+        self.paper = palette["paper"]
+        self.surface = palette["surface"]
+        self.ink = palette["ink"]
+        self.muted = palette["muted"]
+        self.line = palette["line"]
+        self.red = palette["red"]
+        self.track = palette["track"]
+        self.soft = palette["soft"]
+        self.highlight = palette["highlight"]
+        self.nav_active = palette["nav_active"]
+        self.nav_text = palette["nav_text"]
+
+    def apply_scheme(self, scheme):
+        """Switch colour scheme (from Settings): persist, recolour the
+        page theme, and re-render. Unknown values are ignored."""
+        if not is_color_scheme(scheme):
+            return
+        self.color_scheme = scheme
+        self.db.set_setting("color_scheme", scheme)
+        self.apply_palette()
+        self.page.bgcolor = self.paper
+        self.page.theme_mode = (
+            ft.ThemeMode.DARK
+            if SCHEMES[scheme]["theme_mode"] == "dark"
+            else ft.ThemeMode.LIGHT
+        )
+        self.page.theme = ft.Theme(
+            color_scheme_seed=self.teal, font_family="Planner Sans"
+        )
+        self.render()
+
+    @property
+    def display_currency(self):
+        """Currency amounts are actually shown in: the chosen currency
+        when it has a rate (live, cached or fixed), otherwise USD —
+        a currency with no rate yet is never shown at a meaningless
+        1:1 rate (see Rates.quote() "available")."""
+        return self.currency if self.quote.get("available") else "USD"
 
     def t(self, label, **values):
         return translate(self.language, label, **values)
@@ -121,7 +175,7 @@ class Planner:
 
     def money(self, cents):
         value = display_value(cents, self.quote["rate"])
-        if self.currency == "USD" and cents % 100 == 0:
+        if self.display_currency == "USD" and cents % 100 == 0:
             try:
                 return format_currency(
                     value, "USD", "¤#,##0", locale=self.language,
@@ -129,7 +183,7 @@ class Planner:
                 )
             except (InvalidOperation, ValueError, TypeError, OverflowError):
                 return self._format_money(value, "USD")
-        return self._format_money(value, self.currency)
+        return self._format_money(value, self.display_currency)
 
     def money_original(self, value, currency):
         """Format an amount as originally entered (a Decimal in its own
@@ -171,12 +225,16 @@ class Planner:
         return self.money(signed)
 
     def start(self):
-        self.page.bgcolor = PAPER
+        self.page.bgcolor = self.paper
         self.page.padding = 0
         self.page.spacing = 0
-        self.page.theme_mode = ft.ThemeMode.LIGHT
+        self.page.theme_mode = (
+            ft.ThemeMode.DARK
+            if SCHEMES[self.color_scheme]["theme_mode"] == "dark"
+            else ft.ThemeMode.LIGHT
+        )
         self.page.fonts = {"Planner Sans": "fonts/NotoSans-Regular.ttf"}
-        self.page.theme = ft.Theme(color_scheme_seed=TEAL, font_family="Planner Sans")
+        self.page.theme = ft.Theme(color_scheme_seed=self.teal, font_family="Planner Sans")
         self.render()
         self.page.run_task(self.refresh_rates)
 
@@ -204,7 +262,7 @@ class Planner:
         menu = ft.PopupMenuButton(
             content=ft.Row(
                 [
-                    ft.Icon(ft.Icons.MENU, color=GOLD, size=19),
+                    ft.Icon(ft.Icons.MENU, color=self.accent, size=19),
                     ft.Text(
                         self.t("More sections"),
                         color="white",
@@ -227,7 +285,7 @@ class Planner:
             title=ft.Text(
                 p.title, size=16, weight=ft.FontWeight.BOLD, color="white", max_lines=2
             ),
-            bgcolor=DARK,
+            bgcolor=self.dark,
             actions=[menu],
             actions_padding=ft.Padding.only(right=8, left=8),
             center_title=False,
@@ -251,7 +309,7 @@ class Planner:
             [self.month_bar(), *screen()], expand=True, spacing=14, padding=16
         )
         footer = ft.Container(
-            bgcolor=DARK,
+            bgcolor=self.dark,
             padding=ft.Padding.symmetric(horizontal=4, vertical=4),
             content=ft.Row(
                 [
@@ -260,19 +318,19 @@ class Planner:
                         height=65,
                         style=ft.ButtonStyle(
                             padding=2,
-                            bgcolor="#20505B" if self.active == route else DARK,
+                            bgcolor=self.nav_active if self.active == route else self.dark,
                         ),
                         on_click=self.go(route),
                         content=ft.Column(
                             [
                                 ft.Icon(
                                     icon,
-                                    color=GOLD if self.active == route else "#E2EEEE",
+                                    color=self.accent if self.active == route else self.nav_text,
                                     size=20,
                                 ),
                                 ft.Text(
                                     self.t(label),
-                                    color=GOLD if self.active == route else "white",
+                                    color=self.accent if self.active == route else "white",
                                     size=10,
                                     text_align=ft.TextAlign.CENTER,
                                     max_lines=2,
@@ -323,9 +381,9 @@ class Planner:
                 ),
                 ft.Container(
                     ft.Text(
-                        self.currency, size=12, weight=ft.FontWeight.BOLD, color=TEAL
+                        self.display_currency, size=12, weight=ft.FontWeight.BOLD, color=self.teal
                     ),
-                    bgcolor="#DFECE6",
+                    bgcolor=self.soft,
                     padding=7,
                     border_radius=7,
                 ),
@@ -358,7 +416,7 @@ class Planner:
             hint_text="YYYY-MM",
             autofocus=True,
         )
-        error = ft.Text(color=RED)
+        error = ft.Text(color=self.red)
 
         def save(_):
             try:
@@ -376,11 +434,11 @@ class Planner:
         self.dialog("Choose month", [value, error], save)
 
     def note(self, label):
-        return ft.Text(self.t(label), color=MUTED, size=13)
+        return ft.Text(self.t(label), color=self.muted, size=13)
 
     def title(self, label, subtitle=None):
         controls = [
-            ft.Text(self.t(label), size=30, color=INK, weight=ft.FontWeight.BOLD)
+            ft.Text(self.t(label), size=30, color=self.ink, weight=ft.FontWeight.BOLD)
         ]
         if subtitle:
             controls.append(self.note(subtitle))
@@ -393,7 +451,7 @@ class Planner:
                     self.t(title),
                     expand=True,
                     size=17,
-                    color=INK,
+                    color=self.ink,
                     weight=ft.FontWeight.BOLD,
                 )
             ]
@@ -402,9 +460,9 @@ class Planner:
         )
         return ft.Container(
             ft.Column([header, *controls], spacing=10),
-            bgcolor="white",
+            bgcolor=self.surface,
             padding=15,
-            border=ft.Border.all(1, LINE),
+            border=ft.Border.all(1, self.line),
             border_radius=16,
         )
 
@@ -417,14 +475,14 @@ class Planner:
                         [
                             self.note(label),
                             ft.Text(
-                                value, size=21, color=INK, weight=ft.FontWeight.BOLD
+                                value, size=21, color=self.ink, weight=ft.FontWeight.BOLD
                             ),
                         ],
                         spacing=5,
                     ),
-                    bgcolor="#FFF4D7" if index == len(entries) - 1 else "white",
+                    bgcolor=self.highlight if index == len(entries) - 1 else self.surface,
                     padding=13,
-                    border=ft.Border.all(1, LINE),
+                    border=ft.Border.all(1, self.line),
                     border_radius=14,
                     col={"xs": 6, "md": 3 if len(entries) == 4 else 4},
                 )
@@ -434,8 +492,8 @@ class Planner:
     def row(self, title, subtitle="", trailing=None, actions=()):
         details = ft.Column(
             [
-                ft.Text(title, color=INK, size=14, weight=ft.FontWeight.BOLD),
-                ft.Text(subtitle, color=MUTED, size=12, visible=bool(subtitle)),
+                ft.Text(title, color=self.ink, size=14, weight=ft.FontWeight.BOLD),
+                ft.Text(subtitle, color=self.muted, size=12, visible=bool(subtitle)),
             ],
             spacing=2,
             expand=True,
@@ -449,7 +507,7 @@ class Planner:
                             [
                                 ft.Text(
                                     trailing,
-                                    color=TEAL,
+                                    color=self.teal,
                                     size=14,
                                     weight=ft.FontWeight.BOLD,
                                     text_align=ft.TextAlign.END,
@@ -476,7 +534,7 @@ class Planner:
                 spacing=2,
             ),
             padding=ft.Padding.symmetric(vertical=6),
-            border=ft.Border(bottom=ft.BorderSide(1, LINE)),
+            border=ft.Border(bottom=ft.BorderSide(1, self.line)),
         )
 
     def bar(self, label, amount, maximum):
@@ -485,12 +543,12 @@ class Planner:
             [
                 ft.Row(
                     [
-                        ft.Text(self.t(label), color=INK, expand=True),
-                        ft.Text(self.money(amount), color=INK),
+                        ft.Text(self.t(label), color=self.ink, expand=True),
+                        ft.Text(self.money(amount), color=self.ink),
                     ]
                 ),
                 ft.ProgressBar(
-                    value=ratio, color=RED if amount < 0 else TEAL, bgcolor="#E3ECE7"
+                    value=ratio, color=self.red if amount < 0 else self.teal, bgcolor=self.track
                 ),
             ],
             spacing=5,
@@ -499,7 +557,7 @@ class Planner:
     def add_button(self, label, callback):
         return ft.IconButton(
             ft.Icons.ADD_CIRCLE_OUTLINE,
-            icon_color=TEAL,
+            icon_color=self.teal,
             tooltip=self.t("Add: {item}", item=self.t(label)),
             on_click=lambda _: callback(),
         )
@@ -514,7 +572,7 @@ class Planner:
             ),
             ft.IconButton(
                 ft.Icons.DELETE_OUTLINE,
-                icon_color=RED,
+                icon_color=self.red,
                 tooltip=self.t("Delete"),
                 on_click=lambda _: self.confirm(
                     "Delete this entry?", lambda: self.db.delete(table, entry["id"])
@@ -546,7 +604,7 @@ class Planner:
                     ),
                     ft.FilledButton(
                         self.t("Delete" if detail is None else "Restore demo data"),
-                        bgcolor=RED,
+                        bgcolor=self.red,
                         color="white",
                         on_click=action,
                     ),
@@ -570,7 +628,7 @@ class Planner:
                         self.t("Cancel"), on_click=lambda _: self.page.pop_dialog()
                     ),
                     ft.FilledButton(
-                        self.t("Save"), bgcolor=TEAL, color="white", on_click=save
+                        self.t("Save"), bgcolor=self.teal, color="white", on_click=save
                     ),
                 ],
             )
@@ -597,7 +655,9 @@ class Planner:
         existing = entry or {}
         values = {**(defaults or {}), **existing}
         rate = existing.get("exchange_rate", self.quote["rate"])
-        currency = existing.get("currency", self.currency)
+        # New entries are recorded in the currency amounts are shown
+        # in: the chosen currency when it has a rate, else USD.
+        currency = existing.get("currency", self.display_currency)
         inputs = {}
         original_text = {}
         controls = []
@@ -646,7 +706,7 @@ class Planner:
                 )
             inputs[key] = field
             controls.append(field)
-        error = ft.Text(color=RED)
+        error = ft.Text(color=self.red)
         controls.append(error)
 
         def save(_):
@@ -764,7 +824,7 @@ class Planner:
                     "No overdue bills or bills due in the next {days} days.",
                     days=self.lead_days,
                 ),
-                color=MUTED,
+                color=self.muted,
                 size=13,
             )
         ]
@@ -780,7 +840,7 @@ class Planner:
                 [
                     ft.Text(
                         self.month_title(),
-                        color=GOLD,
+                        color=self.accent,
                         size=12,
                         weight=ft.FontWeight.BOLD,
                     ),
@@ -794,19 +854,19 @@ class Planner:
                         self.t(
                             "Track your cash flow, bills, and savings in one place."
                         ),
-                        color="#DCE9EA",
+                        color="white",
                     ),
                     ft.FilledButton(
                         self.t("Add: {item}", item=self.t("Transaction")),
-                        bgcolor=GOLD,
-                        color=DARK,
+                        bgcolor=self.accent,
+                        color=self.dark,
                         on_click=lambda _: self.edit_transaction(),
                     ),
                 ],
                 spacing=8,
             ),
             padding=20,
-            bgcolor=TEAL,
+            bgcolor=self.teal,
             border_radius=18,
         )
         by_category = categories(entries)
@@ -950,7 +1010,7 @@ class Planner:
                         all=len(entries),
                         net=self.money(totals(matches)[2]),
                     ),
-                    color=MUTED,
+                    color=self.muted,
                     size=12,
                 ),
                 *(
@@ -1302,11 +1362,11 @@ class Planner:
         def adjust(row):
             rate = self.quote["rate"]
             field = ft.TextField(
-                label=f"{self.t(action_text)} ({self.currency})",
+                label=f"{self.t(action_text)} ({self.display_currency})",
                 keyboard_type=ft.KeyboardType.NUMBER,
                 autofocus=True,
             )
-            error = ft.Text(color=RED)
+            error = ft.Text(color=self.red)
 
             def save(_):
                 try:
@@ -1373,7 +1433,7 @@ class Planner:
                     self.actions(table, row, edit, *extra),
                 ),
                 ft.ProgressBar(
-                    value=min(1.0, max(0.0, progress)), color=TEAL, bgcolor="#E3ECE7"
+                    value=min(1.0, max(0.0, progress)), color=self.teal, bgcolor=self.track
                 ),
             ]
         if is_debt:
@@ -1432,7 +1492,7 @@ class Planner:
             self.t("of {total}", total=self.money(target)),
             self.money(amount),
         )
-        progress = ft.ProgressBar(value=amount / target, color=TEAL, bgcolor="#E3ECE7")
+        progress = ft.ProgressBar(value=amount / target, color=self.teal, bgcolor=self.track)
 
         def toggle(week):
             try:
@@ -1465,7 +1525,7 @@ class Planner:
                         first=self.money(100),
                         second=self.money(200),
                     ),
-                    color=MUTED,
+                    color=self.muted,
                     size=13,
                 ),
                 summary,
@@ -1671,7 +1731,7 @@ class Planner:
             self.panel(
                 "Next-month forecast",
                 [
-                    ft.Text(self.month_title(data["forecast_month"]), color=MUTED),
+                    ft.Text(self.month_title(data["forecast_month"]), color=self.muted),
                     *(
                         stats(data["forecast"])
                         if data["forecast"] is not None
@@ -1689,10 +1749,50 @@ class Planner:
                 self.render()
 
         def currency(value):
-            if value in FIXED:
+            if value in CURRENCY_CODES:
                 self.currency = value
                 self.db.set_setting("currency", value)
                 self.render()
+
+        # Searchable currency picker: 154 currencies are too many for
+        # a plain dropdown, so a search box filters the options live
+        # (by code or name, e.g. "rupee" or "yen"). The current
+        # currency is always kept visible, even if it doesn't match.
+        def currency_options(query):
+            q = (query or "").strip().lower()
+            options = [
+                ft.DropdownOption(key=code, text=f"{code} · {CURRENCY_NAMES[code]}")
+                for code, name in ALL_CURRENCIES
+                if not q or q in code.lower() or q in name.lower()
+            ]
+            if self.currency not in [o.key for o in options]:
+                options.insert(
+                    0,
+                    ft.DropdownOption(
+                        key=self.currency,
+                        text=f"{self.currency} · {CURRENCY_NAMES[self.currency]}",
+                    ),
+                )
+            return options
+
+        currency_dropdown = ft.Dropdown(
+            label=self.t("Display currency"),
+            value=self.currency,
+            menu_height=300,
+            expand=True,
+            options=currency_options(""),
+            on_select=lambda e: currency(e.control.value),
+        )
+
+        def filter_currencies(e):
+            currency_dropdown.options = currency_options(e.control.value)
+            currency_dropdown.update()
+
+        currency_search = ft.TextField(
+            label=self.t("Search currencies"),
+            expand=True,
+            on_change=filter_currencies,
+        )
 
         lead = ft.TextField(
             label=self.t("Days before due"),
@@ -1760,13 +1860,13 @@ class Planner:
                 export_status.value = self.t(
                     "Unable to save. Check the values and try again."
                 )
-                export_status.color = RED
+                export_status.color = self.red
             else:
                 export_status.value = self.t("Exported to {path}", path=str(path))
-                export_status.color = TEAL
+                export_status.color = self.teal
             self.page.update()
 
-        export_status = ft.Text("", size=12, color=MUTED)
+        export_status = ft.Text("", size=12, color=self.muted)
 
         return [
             self.title("Settings"),
@@ -1781,29 +1881,30 @@ class Planner:
             self.panel(
                 "Currency",
                 [
-                    self.dropdown(
-                        "Display currency",
-                        [
-                            (
-                                code,
-                                code
-                                + " · "
-                                + get_currency_name(code, locale=self.language),
-                            )
-                            for code in FIXED
-                        ],
-                        self.currency,
-                        currency,
-                    ),
+                    currency_search,
+                    currency_dropdown,
                     self.note(
                         "Amounts are saved in USD. Currency changes affect display and entry only."
                     ),
+                    *(
+                        [
+                            ft.Text(
+                                self.t(
+                                    "No live rate for this currency yet — amounts are shown in USD."
+                                ),
+                                color=self.red,
+                                size=12,
+                            )
+                        ]
+                        if not quote["available"]
+                        else []
+                    ),
                     ft.Text(
                         status,
-                        color=TEAL if quote["live"] else RED,
+                        color=self.teal if quote["live"] else self.red,
                         weight=ft.FontWeight.BOLD,
                     ),
-                    ft.Text(source, color=MUTED, size=12),
+                    ft.Text(source, color=self.muted, size=12),
                     *(
                         [
                             ft.Text(
@@ -1814,7 +1915,7 @@ class Planner:
                                         + timedelta(seconds=quote["retry"])
                                     ).strftime("%H:%M"),
                                 ),
-                                color=MUTED,
+                                color=self.muted,
                                 size=12,
                             )
                         ]
@@ -1831,6 +1932,18 @@ class Planner:
                         self.t("Rates by ExchangeRate-API"),
                         url="https://www.exchangerate-api.com",
                     ),
+                ],
+            ),
+            self.panel(
+                "Colour scheme",
+                [
+                    self.dropdown(
+                        "Colour scheme",
+                        [(key, SCHEMES[key]["label"]) for key in SCHEMES],
+                        self.color_scheme,
+                        self.apply_scheme,
+                    ),
+                    self.note("One click changes the whole app."),
                 ],
             ),
             self.panel(
