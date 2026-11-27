@@ -23,8 +23,14 @@ export async function desktopOutput() {
     const requireApp = createRequire(manifestPath);
     const vitePackagePath = requireApp.resolve('vite/package.json');
     const vitePackage = JSON.parse(readFileSync(vitePackagePath, 'utf8'));
-    const esm = vitePackage.exports?.['.']?.import;
-    const entry = typeof esm === 'string' ? esm : esm?.default;
+    // Vite 5 exported "." as an object ({ import: "..." }); Vite 7 exports
+    // it as a plain string ("./dist/node/index.js"). Accept both, then
+    // fall back to the package "module"/"main" fields.
+    const dot = vitePackage.exports?.['.'];
+    let entry;
+    if (typeof dot === 'string') entry = dot;
+    else if (dot && typeof dot === 'object') entry = typeof dot.import === 'string' ? dot.import : dot.import?.default;
+    if (!entry) entry = vitePackage.module || vitePackage.main;
     if (!entry) throw new Error(`Cannot locate Vite's ESM entry for version ${vitePackage.version}.`);
     const vite = await import(pathToFileURL(path.resolve(path.dirname(vitePackagePath), entry)));
     if (typeof vite.resolveConfig !== 'function') throw new Error('Expected resolveConfig in Vite’s ESM entry.');
