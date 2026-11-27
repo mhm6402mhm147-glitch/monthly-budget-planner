@@ -1,1 +1,15 @@
-{"$schema":"https://schema.tauri.app/config/2","capabilities":[{"identifier":"default","permissions":["core:default","opener:default"]}],"identifier":"default","windows":["main"]}
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "capabilities": [
+    {
+      "identifier": "default",
+      "permissions": [
+        "core:default"
+      ]
+    }
+  ],
+  "identifier": "default",
+  "windows": [
+    "main"
+  ]
+}
