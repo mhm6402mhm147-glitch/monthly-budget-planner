@@ -12,9 +12,26 @@ android {
         versionName '1.0.0'
     }
 
+    signingConfigs {
+        release {
+            // Release signing, configured only when the MHM keystore
+            // properties are supplied (CI secrets). Without them the
+            // release build stays unsigned and the debug APK is built.
+            if (project.hasProperty('MHM_STORE_FILE')) {
+                storeFile file(project.property('MHM_STORE_FILE'))
+                storePassword project.property('MHM_STORE_PASSWORD')
+                keyAlias project.property('MHM_KEY_ALIAS')
+                keyPassword project.property('MHM_KEY_PASSWORD')
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
+            if (project.hasProperty('MHM_STORE_FILE')) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 

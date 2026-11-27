@@ -1,3 +1,9 @@
+# Signing keys — never commit these
+*.keystore
+*.p12
+*.jks
+.packaging/release.keystore
+
 # Dependencies
 node_modules/
 

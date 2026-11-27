@@ -24,7 +24,8 @@
   "bundle": {
     "active": true,
     "category": "Finance",
-    "copyright": "",
+    "copyright": "Copyright (c) Muhammad Hamza (MHM)",
+    "publisher": "Muhammad Hamza",
     "icon": [
       "icons/icon.png",
       "icons/icon.ico"

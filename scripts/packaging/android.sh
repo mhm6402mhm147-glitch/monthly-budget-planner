@@ -73,7 +73,30 @@ if (( debug_count == 0 )); then
   exit 1
 fi
 
-if [[ "${BUILD_UNSIGNED_RELEASE:-true}" == true ]]; then
+if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
+  echo 'Signing the release APK with the MHM keystore.'
+  keystore_file="$root/.packaging/release.keystore"
+  printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore_file"
+  cat >> gradle.properties <<EOF
+MHM_STORE_FILE=$keystore_file
+MHM_STORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD
+MHM_KEY_ALIAS=mhm
+MHM_KEY_PASSWORD=$ANDROID_KEY_PASSWORD
+EOF
+  bash ./gradlew --no-daemon :app:assembleRelease
+  signed_count=0
+  while IFS= read -r -d '' apk; do
+    "$signer" verify --verbose "$apk" | grep -q 'Verified using v2 scheme' || "$signer" verify "$apk"
+    name="$(basename "$apk")"
+    cp "$apk" "$out/monthly-budget-planner-${name#app-}"
+    signed_count=$((signed_count + 1))
+  done < <(find app/build/outputs/apk -type f -name '*release*.apk' -print0)
+  if (( signed_count == 0 )); then
+    echo '::error::Keystore was provided but no signed release APK was produced.'
+    exit 1
+  fi
+  echo "Signed release APK ready ($signed_count file(s))."
+elif [[ "${BUILD_UNSIGNED_RELEASE:-true}" == true ]]; then
   if bash ./gradlew --no-daemon --init-script "$root/scripts/packaging/android-unsigned.init.gradle" :app:assembleRelease; then
     release_count=0
     while IFS= read -r -d '' apk; do
