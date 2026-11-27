@@ -17,6 +17,7 @@ from .analytics import analyze, bill_alerts, categories, due_date, month_shift, 
 from .applog import log_exception
 from .database import Database
 from .i18n import LANGUAGES, RTL, translate
+from .presets import PRESETS, preset_kind
 from .rates import (
     ALL_CURRENCIES,
     CURRENCY_CODES,
@@ -78,7 +79,12 @@ class Planner:
         self.language = language if language in LANGUAGES else "en"
         if language != self.language:
             db.set_setting("language", "en")
-        currency = db.setting("currency", "USD")
+        # Profiles: the active profile comes from the stored
+        # active_profile_id (Database resolves a corrupt or unknown
+        # id to profile 1). Currency is per-profile; language and
+        # colour scheme stay global.
+        self.refresh_profiles()
+        currency = self.active_profile["currency"] if self.active_profile else "USD"
         self.currency = currency if currency in CURRENCY_CODES else "USD"
         if currency != self.currency:
             db.set_setting("currency", "USD")
@@ -97,6 +103,37 @@ class Planner:
         self.filters = {"type": "", "category": "", "payment_method": ""}
         self.loading_rates = False
         self.quote = self.rates.quote(self.currency)
+
+    def refresh_profiles(self):
+        """Reload the profile list and the active profile from the
+        database (call after any create/switch/delete/rename)."""
+        self.profiles = self.db.list_profiles()
+        self.active_profile = next(
+            (p for p in self.profiles if p["id"] == self.db.profile_id),
+            self.profiles[0] if self.profiles else None,
+        )
+
+    def switch_profile(self, profile_id):
+        """Switch to another profile (one click, like language):
+        its books and its currency take over the whole app."""
+        if self.db.set_profile(profile_id):
+            self.refresh_profiles()
+            self.currency = (
+                self.active_profile["currency"] if self.active_profile else "USD"
+            )
+            self.quote = self.rates.quote(self.currency)
+            self.render()
+
+    def create_profile(self, name, kind, preset, currency):
+        """Create a profile seeded from a preset and switch to it."""
+        profile = self.db.create_profile(
+            name, kind, preset, currency, month=self.month
+        )
+        self.refresh_profiles()
+        self.currency = profile["currency"]
+        self.quote = self.rates.quote(self.currency)
+        self.render()
+        return profile
 
     @property
     def rtl(self):
@@ -378,6 +415,11 @@ class Planner:
                     following,
                     tooltip=self.t("Next month"),
                     on_click=lambda _: self.shift(1),
+                ),
+                ft.TextButton(
+                    f"👤 {self.active_profile['name'] if self.active_profile else ''}",
+                    tooltip=self.t("Profiles"),
+                    on_click=lambda _: self.navigate("settings"),
                 ),
                 ft.Container(
                     ft.Text(
@@ -1868,8 +1910,145 @@ class Planner:
 
         export_status = ft.Text("", size=12, color=self.muted)
 
+        # ---- Profiles ----
+        # Each profile is a fully separate set of books; switching is
+        # one click, like language/currency. Language and colour
+        # scheme stay global; currency is per-profile.
+        def kind_label(kind):
+            return {
+                "personal": "Personal profile",
+                "family": "Family",
+                "organization": "Organization",
+            }.get(kind, "Custom")
+
+        def rename_profile(p):
+            field = ft.TextField(label=self.t("Profile name"), value=p["name"])
+
+            def save(_):
+                if self.db.rename_profile(p["id"], field.value or ""):
+                    self.refresh_profiles()
+                self.page.pop_dialog()
+                self.render()
+
+            self.dialog("Rename profile", [field], save)
+
+        def delete_profile(p):
+            if len(self.profiles) <= 1:
+                return
+
+            def do_delete():
+                self.db.delete_profile(p["id"])
+                self.refresh_profiles()
+                self.currency = (
+                    self.active_profile["currency"] if self.active_profile else "USD"
+                )
+                self.quote = self.rates.quote(self.currency)
+
+            self.confirm(
+                "Delete this profile and all of its data? This cannot be undone.",
+                do_delete,
+            )
+
+        def profile_row(p):
+            is_active = self.active_profile and p["id"] == self.active_profile["id"]
+            subtitle = f"{self.t(kind_label(p['kind']))} · {p['currency']}"
+            if is_active:
+                subtitle += f" · {self.t('Active profile')}"
+            actions = []
+            if not is_active:
+                actions.append(
+                    ft.TextButton(
+                        self.t("Switch profile"),
+                        on_click=lambda _, pid=p["id"]: self.switch_profile(pid),
+                    )
+                )
+            actions.append(
+                ft.TextButton(
+                    self.t("Rename profile"),
+                    on_click=lambda _, prof=p: rename_profile(prof),
+                )
+            )
+            actions.append(
+                ft.TextButton(
+                    self.t("Delete profile"),
+                    disabled=len(self.profiles) <= 1,
+                    on_click=lambda _, prof=p: delete_profile(prof),
+                )
+            )
+            return self.row(p["name"], subtitle, actions=actions)
+
+        # New-profile form: name + kind + preset + currency. Picking
+        # a preset sets the kind it implies (wedding -> family).
+        new_name = ft.TextField(label=self.t("Profile name"), expand=True)
+        preset_descs = {pid: PRESETS[pid]["desc"] for pid in PRESETS}
+        preset_desc = ft.Text(
+            self.t(preset_descs["personal"]), color=self.muted, size=12
+        )
+        new_kind = self.dropdown(
+            "Profile kind",
+            [
+                ("personal", "Personal profile"),
+                ("family", "Family"),
+                ("organization", "Organization"),
+                ("custom", "Custom"),
+            ],
+            "personal",
+        )
+
+        def on_preset_change(pid):
+            new_kind.value = preset_kind(pid)
+            new_kind.update()
+            preset_desc.value = self.t(preset_descs.get(pid, ""))
+            preset_desc.update()
+
+        new_preset = self.dropdown(
+            "Preset",
+            [(pid, PRESETS[pid]["label"]) for pid in PRESETS],
+            "personal",
+            on_preset_change,
+        )
+        new_currency = self.dropdown(
+            "Display currency",
+            [(code, f"{code} · {name}") for code, name in ALL_CURRENCIES],
+            self.currency,
+        )
+
+        def create_new(_):
+            name = (new_name.value or "").strip()
+            if not name:
+                new_name.error_text = self.t("Enter a profile name")
+                new_name.update()
+                return
+            self.create_profile(
+                name,
+                new_kind.value or "personal",
+                new_preset.value or "personal",
+                new_currency.value or self.currency,
+            )
+
+        profiles_controls = [
+            *[profile_row(p) for p in self.profiles],
+            *(
+                [self.note("You cannot delete the last profile.")]
+                if len(self.profiles) <= 1
+                else []
+            ),
+            ft.Text(
+                self.t("New profile"), size=15, color=self.ink, weight=ft.FontWeight.BOLD
+            ),
+            new_name,
+            ft.Row([new_kind, new_preset], wrap=True),
+            preset_desc,
+            new_currency,
+            ft.FilledButton(
+                self.t("Create profile"), bgcolor=self.teal, color="white",
+                on_click=create_new,
+            ),
+        ]
+
         return [
             self.title("Settings"),
+            self.panel("Profiles", profiles_controls),
             self.panel(
                 "Language",
                 [
@@ -1885,6 +2064,9 @@ class Planner:
                     currency_dropdown,
                     self.note(
                         "Amounts are saved in USD. Currency changes affect display and entry only."
+                    ),
+                    self.note(
+                        "Currency is set per profile — switching profiles switches currency too."
                     ),
                     *(
                         [
@@ -1967,7 +2149,13 @@ class Planner:
                         on_click=lambda _: self.confirm(
                             "Restore demo data?",
                             reset,
-                            "This replaces the saved records with demo data.",
+                            # Reset is per-profile: the default profile
+                            # restores the demo data, any other profile
+                            # re-seeds its own preset's structure.
+                            "This replaces the saved records with demo data."
+                            if self.active_profile
+                            and self.active_profile["seed_transactions"]
+                            else "This replaces this profile's records with its preset's starting structure.",
                         ),
                     ),
                 ],

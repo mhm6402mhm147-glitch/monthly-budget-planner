@@ -13,6 +13,8 @@ import sqlite3
 import sys
 
 from .applog import log_exception
+from .presets import PRESETS, is_preset, is_profile_kind, preset_kind
+from .rates import CURRENCY_CODES
 
 # Columns for the CSV export (same clean schema as the TypeScript app):
 # amount_usd is derived from the integer-cent storage, so the export is
@@ -40,6 +42,12 @@ INT64_MAX = 2**63 - 1
 # scale but used to be accepted silently (R3-10): the largest real
 # per-USD exchange rate is well under 10^7, and no personal entry is
 # over a trillion units of any currency.
+def _valid_currency(value):
+    """A real supported currency code, or None (a hand-edited or
+    legacy value such as "XXX" falls back to USD, B2)."""
+    return value if isinstance(value, str) and value in CURRENCY_CODES else None
+
+
 MAX_EXCHANGE_RATE = 10**7
 MAX_ORIGINAL_AMOUNT = Decimal("1000000000000")
 
@@ -264,8 +272,22 @@ CREATE TABLE IF NOT EXISTS preferences (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+-- Multi-account profiles: each profile is a fully separate set of
+-- books. profile_id 1 is the migrated default Personal profile
+-- (the old single-profile data). Language and colour scheme stay
+-- global preferences; currency lives on the profile.
+CREATE TABLE IF NOT EXISTS profiles (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    preset TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    seed_transactions INTEGER NOT NULL DEFAULT 0,
+    created TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS transactions (
     id INTEGER PRIMARY KEY,
+    profile_id INTEGER NOT NULL DEFAULT 1,
     date TEXT NOT NULL,
     amount_usd_cents INTEGER NOT NULL CHECK(amount_usd_cents >= 0),
     amount_usd REAL GENERATED ALWAYS AS (amount_usd_cents / 100.0) VIRTUAL,
@@ -283,23 +305,24 @@ CREATE TABLE IF NOT EXISTS transactions (
 );
 CREATE INDEX IF NOT EXISTS transactions_date ON transactions(date);
 CREATE TABLE IF NOT EXISTS budgets (
-    id INTEGER PRIMARY KEY, month TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE,
-    amount INTEGER NOT NULL CHECK(amount >= 0), UNIQUE(month, name)
+    id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL DEFAULT 1, month TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE,
+    amount INTEGER NOT NULL CHECK(amount >= 0), UNIQUE(profile_id, month, name)
 );
 CREATE TABLE IF NOT EXISTS bills (
-    id INTEGER PRIMARY KEY, name TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount >= 0),
+    id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount >= 0),
     day INTEGER NOT NULL CHECK(day BETWEEN 1 AND 31)
 );
 CREATE TABLE IF NOT EXISTS bill_payments (
+    profile_id INTEGER NOT NULL DEFAULT 1,
     bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE CASCADE,
-    month TEXT NOT NULL, PRIMARY KEY (bill_id, month)
+    month TEXT NOT NULL, PRIMARY KEY (profile_id, bill_id, month)
 );
 CREATE TABLE IF NOT EXISTS subscriptions (
-    id INTEGER PRIMARY KEY, name TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount >= 0),
+    id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount >= 0),
     day INTEGER NOT NULL CHECK(day BETWEEN 1 AND 31)
 );
 CREATE TABLE IF NOT EXISTS paychecks (
-    id INTEGER PRIMARY KEY, date TEXT NOT NULL, name TEXT NOT NULL,
+    id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL DEFAULT 1, date TEXT NOT NULL, name TEXT NOT NULL,
     amount INTEGER NOT NULL CHECK(amount > 0),
     essentials INTEGER NOT NULL CHECK(essentials >= 0),
     savings INTEGER NOT NULL CHECK(savings >= 0),
@@ -307,25 +330,27 @@ CREATE TABLE IF NOT EXISTS paychecks (
     CHECK(essentials + savings + other <= amount)
 );
 CREATE TABLE IF NOT EXISTS debts (
-    id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+    id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL,
     amount INTEGER NOT NULL CHECK(amount >= 0), target INTEGER NOT NULL CHECK(target > 0)
 );
 CREATE TABLE IF NOT EXISTS goals (
-    id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+    id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL,
     amount INTEGER NOT NULL CHECK(amount >= 0), target INTEGER NOT NULL CHECK(target > 0)
 );
 CREATE TABLE IF NOT EXISTS accounts (
-    id INTEGER PRIMARY KEY, name TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount >= 0),
+    id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount >= 0),
     type TEXT NOT NULL CHECK(type IN ('Asset', 'Liability'))
 );
 CREATE TABLE IF NOT EXISTS challenge (
-    week INTEGER PRIMARY KEY CHECK(week BETWEEN 1 AND 52)
+    profile_id INTEGER NOT NULL DEFAULT 1,
+    week INTEGER NOT NULL CHECK(week BETWEEN 1 AND 52),
+    PRIMARY KEY (profile_id, week)
 );
 CREATE TABLE IF NOT EXISTS meals (
-    id INTEGER PRIMARY KEY, date TEXT NOT NULL, name TEXT NOT NULL, slot TEXT NOT NULL
+    id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL DEFAULT 1, date TEXT NOT NULL, name TEXT NOT NULL, slot TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS groceries (
-    id INTEGER PRIMARY KEY, month TEXT NOT NULL, name TEXT NOT NULL,
+    id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL DEFAULT 1, month TEXT NOT NULL, name TEXT NOT NULL,
     amount INTEGER NOT NULL CHECK(amount >= 0), qty INTEGER NOT NULL CHECK(qty > 0),
     bought INTEGER NOT NULL DEFAULT 0 CHECK(bought IN (0, 1))
 );
@@ -347,6 +372,9 @@ def default_path():
 class Database:
     def __init__(self, path=None, month=None):
         self.path = Path(path or default_path())
+        # Active profile: 1 (default Personal) until _initialise
+        # resolves the stored active_profile_id.
+        self.profile_id = 1
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
@@ -384,12 +412,45 @@ class Database:
         with self.connect() as db:
             db.executescript(SCHEMA)
             self._migrate(db)
-            db.execute("BEGIN IMMEDIATE")
+            # Every database has a default Personal profile (id 1):
+            # a fresh database gets one, a migrated old database got
+            # one from _migrate holding the old single-profile data.
+            if not db.execute("SELECT 1 FROM profiles").fetchone():
+                db.execute(
+                    "INSERT INTO profiles VALUES (1, 'Personal', 'personal', "
+                    "'personal', 'USD', 1, ?)",
+                    (date.today().isoformat(),),
+                )
+            # NOTE: no explicit BEGIN IMMEDIATE here — connect() already
+            # runs this whole block inside one transaction (committed
+            # when the `with self.connect()` block exits), and _migrate
+            # above performs DML that would make BEGIN fail with
+            # "cannot start a transaction within a transaction".
             if not db.execute(
                 "SELECT 1 FROM preferences WHERE key = 'initialized'"
             ).fetchone():
                 self.seed(db, month or date.today().isoformat()[:7])
                 db.execute("INSERT INTO preferences VALUES ('initialized', 'true')")
+            # Resolve the active profile: a corrupt or hand-edited
+            # active_profile_id falls back to profile 1, never a crash.
+            active = 1
+            row = db.execute(
+                "SELECT value FROM preferences WHERE key = 'active_profile_id'"
+            ).fetchone()
+            if row:
+                try:
+                    candidate = json.loads(row["value"])
+                except (json.JSONDecodeError, ValueError):
+                    candidate = None
+                if (
+                    isinstance(candidate, int)
+                    and not isinstance(candidate, bool)
+                    and db.execute(
+                        "SELECT 1 FROM profiles WHERE id = ?", (candidate,)
+                    ).fetchone()
+                ):
+                    active = candidate
+            self.profile_id = active
 
     @staticmethod
     def _migrate(db):
@@ -399,6 +460,100 @@ class Database:
         }
         if "amount_original" not in cols:
             db.execute("ALTER TABLE transactions ADD COLUMN amount_original REAL")
+        # Profiles migration (old single-profile databases): the
+        # transactions table gains profile_id last, so its presence
+        # means this already ran. All existing rows become profile 1
+        # (the default Personal profile) via the DEFAULT 1, and the
+        # old global 'currency' preference becomes that profile's
+        # currency — no data is ever dropped or re-seeded here.
+        cols = {
+            row[1] for row in db.execute("PRAGMA table_info(transactions)")
+        }
+        if "profile_id" in cols:
+            return
+        currency = "USD"
+        row = db.execute(
+            "SELECT value FROM preferences WHERE key = 'currency'"
+        ).fetchone()
+        if row:
+            try:
+                candidate = json.loads(row["value"])
+            except (json.JSONDecodeError, ValueError):
+                candidate = None
+            if _valid_currency(candidate) is not None:
+                currency = candidate
+        db.execute("DELETE FROM preferences WHERE key = 'currency'")
+        db.execute(
+            "INSERT INTO profiles VALUES (1, 'Personal', 'personal', "
+            "'personal', ?, 1, ?)",
+            (currency, date.today().isoformat()),
+        )
+        for table in FIELDS:
+            table_cols = {
+                row[1] for row in db.execute(f"PRAGMA table_info({table})")
+            }
+            if "profile_id" not in table_cols:
+                db.execute(
+                    f"ALTER TABLE {table} ADD COLUMN "
+                    "profile_id INTEGER NOT NULL DEFAULT 1"
+                )
+        # budgets' UNIQUE(month, name) was global across profiles:
+        # rebuild it as UNIQUE(profile_id, month, name) so two
+        # profiles may both have e.g. a "Groceries" budget.
+        budgets_sql = db.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'budgets'"
+        ).fetchone()
+        if budgets_sql and "UNIQUE(profile_id, month, name)" not in (budgets_sql[0] or ""):
+            db.execute(
+                "CREATE TABLE budgets_new (id INTEGER PRIMARY KEY, "
+                "profile_id INTEGER NOT NULL DEFAULT 1, month TEXT NOT NULL, "
+                "name TEXT NOT NULL COLLATE NOCASE, "
+                "amount INTEGER NOT NULL CHECK(amount >= 0), "
+                "UNIQUE(profile_id, month, name))"
+            )
+            db.execute(
+                "INSERT INTO budgets_new (id, profile_id, month, name, amount) "
+                "SELECT id, profile_id, month, name, amount FROM budgets"
+            )
+            db.execute("DROP TABLE budgets")
+            db.execute("ALTER TABLE budgets_new RENAME TO budgets")
+        # challenge and bill_payments need composite primary keys
+        # (profile_id, week) / (profile_id, bill_id, month): rebuild
+        # them, carrying the old rows over as profile 1.
+        challenge_cols = {
+            row[1] for row in db.execute("PRAGMA table_info(challenge)")
+        }
+        if "profile_id" not in challenge_cols:
+            db.execute(
+                "CREATE TABLE challenge_new (profile_id INTEGER NOT NULL "
+                "DEFAULT 1, week INTEGER NOT NULL "
+                "CHECK(week BETWEEN 1 AND 52), "
+                "PRIMARY KEY (profile_id, week))"
+            )
+            db.execute(
+                "INSERT INTO challenge_new (profile_id, week) "
+                "SELECT 1, week FROM challenge"
+            )
+            db.execute("DROP TABLE challenge")
+            db.execute("ALTER TABLE challenge_new RENAME TO challenge")
+        payments_cols = {
+            row[1] for row in db.execute("PRAGMA table_info(bill_payments)")
+        }
+        if "profile_id" not in payments_cols:
+            db.execute(
+                "CREATE TABLE bill_payments_new (profile_id INTEGER NOT NULL "
+                "DEFAULT 1, bill_id INTEGER NOT NULL REFERENCES bills(id) "
+                "ON DELETE CASCADE, month TEXT NOT NULL, "
+                "PRIMARY KEY (profile_id, bill_id, month))"
+            )
+            db.execute(
+                "INSERT INTO bill_payments_new (profile_id, bill_id, month) "
+                "SELECT 1, bill_id, month FROM bill_payments"
+            )
+            db.execute("DROP TABLE bill_payments")
+            db.execute(
+                "ALTER TABLE bill_payments_new RENAME TO bill_payments"
+            )
 
     def _backup_corrupt_file(self):
         """Move the corrupt database file aside; return its new path."""
@@ -445,6 +600,13 @@ class Database:
             db.close()
 
     def setting(self, key, default=None):
+        # Compatibility alias: currency used to be a global
+        # preference; it now lives on the active profile. Reading and
+        # writing the old key still works (and keeps the older tests
+        # and any hand-edited preference meaningful).
+        if key == "currency":
+            profile = self.get_profile(self.profile_id)
+            return profile["currency"] if profile else default
         with self.connect() as db:
             row = db.execute(
                 "SELECT value FROM preferences WHERE key = ?", (key,)
@@ -459,6 +621,13 @@ class Database:
             return default
 
     def set_setting(self, key, value):
+        if key == "currency":
+            # Legacy alias: write to the active profile's currency.
+            # An invalid code falls back to USD (B2 behaviour).
+            self.set_profile_currency(
+                self.profile_id, _valid_currency(value) or "USD"
+            )
+            return
         with self.connect() as db:
             db.execute(
                 "INSERT OR REPLACE INTO preferences VALUES (?, ?)",
@@ -468,14 +637,21 @@ class Database:
     def rows(self, table, month=None):
         cols = FIELDS[table]
         month_col = "month" if "month" in cols else "date" if "date" in cols else None
-        clause = f"WHERE substr({month_col}, 1, 7) = ?" if month and month_col else ""
+        # Every read is scoped to the active profile: switching
+        # profiles can never leak another profile's books.
+        conditions = ["profile_id = ?"]
+        params = [self.profile_id]
+        if month and month_col:
+            conditions.append(f"substr({month_col}, 1, 7) = ?")
+            params.append(month)
+        clause = "WHERE " + " AND ".join(conditions)
         order = "date DESC, id DESC" if "date" in cols else "id"
         with self.connect() as db:
             raw = [
                 dict(row)
                 for row in db.execute(
                     f"SELECT * FROM {table} {clause} ORDER BY {order}",
-                    (month,) if clause else (),
+                    tuple(params),
                 )
             ]
         # Drop (and log) rows a hand-edited or legacy database holds
@@ -490,6 +666,9 @@ class Database:
                     self.path,
                 )
             else:
+                # profile_id is internal scoping, not app data: keep
+                # the row shape identical to before profiles existed.
+                fixed.pop("profile_id", None)
                 cleaned.append(fixed)
         return cleaned
 
@@ -523,11 +702,12 @@ class Database:
         return buffer.getvalue()
 
     @staticmethod
-    def insert(db, table, rows):
-        fields = FIELDS[table]
+    def insert(db, table, rows, profile_id=1):
+        fields = ("profile_id", *FIELDS[table])
         values = ",".join("?" for _ in fields)
         db.executemany(
-            f"INSERT INTO {table} ({','.join(fields)}) VALUES ({values})", rows
+            f"INSERT INTO {table} ({','.join(fields)}) VALUES ({values})",
+            [(profile_id, *row) for row in rows],
         )
 
     def save(self, table, values, ident=None):
@@ -594,56 +774,82 @@ class Database:
             params = (*params, values.get("amount_original"))
         with self.connect() as db:
             if ident is None:
-                columns = ",".join(fields)
-                placeholders = ",".join("?" for _ in fields)
+                columns = ",".join(["profile_id", *fields])
+                placeholders = ",".join("?" for _ in ["profile_id", *fields])
                 db.execute(
                     f"INSERT INTO {table} ({columns}) VALUES ({placeholders})",
-                    params,
+                    (self.profile_id, *params),
                 )
             else:
                 if table == "budgets":
                     old = db.execute(
-                        "SELECT name, month FROM budgets WHERE id = ?", (ident,)
+                        "SELECT name, month FROM budgets "
+                        "WHERE id = ? AND profile_id = ?",
+                        (ident, self.profile_id),
                     ).fetchone()
                     if old and old["name"] != values["name"]:
                         db.execute(
                             "UPDATE transactions SET category = ? WHERE type = 'Expense' "
+                            "AND profile_id = ? "
                             "AND substr(date, 1, 7) = ? AND (CASE WHEN category = '' THEN 'Uncategorized' ELSE category END) = ?",
-                            (values["name"], old["month"], old["name"]),
+                            (values["name"], self.profile_id, old["month"], old["name"]),
                         )
                 updates = ",".join(f"{field} = ?" for field in fields)
                 db.execute(
-                    f"UPDATE {table} SET {updates} WHERE id = ?", (*params, ident)
+                    f"UPDATE {table} SET {updates} WHERE id = ? AND profile_id = ?",
+                    (*params, ident, self.profile_id),
                 )
 
     def delete(self, table, ident):
         FIELDS[table]  # Only registered tables may be interpolated.
         with self.connect() as db:
-            db.execute(f"DELETE FROM {table} WHERE id = ?", (ident,))
+            db.execute(
+                f"DELETE FROM {table} WHERE id = ? AND profile_id = ?",
+                (ident, self.profile_id),
+            )
 
     def paid(self):
         with self.connect() as db:
             return {
                 (row["bill_id"], row["month"])
-                for row in db.execute("SELECT * FROM bill_payments")
+                for row in db.execute(
+                    "SELECT * FROM bill_payments WHERE profile_id = ?",
+                    (self.profile_id,),
+                )
             }
 
     def toggle_bill(self, ident, month):
         with self.connect() as db:
             if not db.execute(
-                "DELETE FROM bill_payments WHERE bill_id = ? AND month = ?",
-                (ident, month),
+                "DELETE FROM bill_payments WHERE profile_id = ? "
+                "AND bill_id = ? AND month = ?",
+                (self.profile_id, ident, month),
             ).rowcount:
-                db.execute("INSERT INTO bill_payments VALUES (?, ?)", (ident, month))
+                db.execute(
+                    "INSERT INTO bill_payments VALUES (?, ?, ?)",
+                    (self.profile_id, ident, month),
+                )
 
     def weeks(self):
         with self.connect() as db:
-            return {row["week"] for row in db.execute("SELECT week FROM challenge")}
+            return {
+                row["week"]
+                for row in db.execute(
+                    "SELECT week FROM challenge WHERE profile_id = ?",
+                    (self.profile_id,),
+                )
+            }
 
     def toggle_week(self, week):
         with self.connect() as db:
-            if not db.execute("DELETE FROM challenge WHERE week = ?", (week,)).rowcount:
-                db.execute("INSERT INTO challenge VALUES (?)", (week,))
+            if not db.execute(
+                "DELETE FROM challenge WHERE profile_id = ? AND week = ?",
+                (self.profile_id, week),
+            ).rowcount:
+                db.execute(
+                    "INSERT INTO challenge VALUES (?, ?)",
+                    (self.profile_id, week),
+                )
 
     def change_balance(self, table, ident, signed_cents):
         if table not in ("goals", "debts"):
@@ -662,8 +868,9 @@ class Database:
         with self.connect() as db:
             return bool(
                 db.execute(
-                    f"UPDATE {table} SET amount = amount + ? WHERE id = ? AND amount + ? >= 0",
-                    (signed_cents, ident, signed_cents),
+                    f"UPDATE {table} SET amount = amount + ? "
+                    "WHERE id = ? AND profile_id = ? AND amount + ? >= 0",
+                    (signed_cents, ident, self.profile_id, signed_cents),
                 ).rowcount
             )
 
@@ -672,12 +879,25 @@ class Database:
         # matched no month filter and vanished from every view (R3-12).
         if _valid_month(month) is None:
             raise ValueError(f"Invalid month: {month!r}")
+        # Reset is per-profile: only the active profile's books are
+        # cleared and re-seeded, never any other profile's.
+        profile = self.get_profile(self.profile_id)
         with self.connect() as db:
             for table in (*FIELDS, "challenge", "bill_payments"):
-                db.execute(f"DELETE FROM {table}")
-            self.seed(db, month)
+                db.execute(
+                    f"DELETE FROM {table} WHERE profile_id = ?",
+                    (self.profile_id,),
+                )
+            if profile and profile["seed_transactions"]:
+                self.seed(db, month, self.profile_id)
+            elif profile:
+                self.seed_preset(db, month, profile["preset"], self.profile_id)
+            else:
+                self.seed(db, month, self.profile_id)
 
-    def seed(self, db, month):
+    def seed(self, db, month, profile_id=1):
+        """Seed the default Personal profile: demo transactions plus
+        the Personal preset structure (budgets, bills, ...)."""
         if _valid_month(month) is None:
             raise ValueError(f"Invalid month: {month!r}")
         d = lambda day: f"{month}-{day:02}"
@@ -711,91 +931,176 @@ class Database:
                     (18, 9400, "Personal", "Cash", "Expense", "Personal spending"),
                 ]
             ],
+            profile_id,
+        )
+        self.seed_preset(db, month, "personal", profile_id)
+
+    def seed_preset(self, db, month, preset, profile_id):
+        """Seed one preset's STRUCTURE (budgets, bills, goals, ...) —
+        no transactions — into a profile. One preset = one dict in
+        src/presets.py; this only writes its rows."""
+        if _valid_month(month) is None:
+            raise ValueError(f"Invalid month: {month!r}")
+        data = PRESETS.get(preset) if is_preset(preset) else None
+        if data is None:
+            data = PRESETS["blank"]
+        d = lambda day: f"{month}-{day:02}"
+        self.insert(
+            db, "budgets",
+            [(month, name, amount) for name, amount in data["budgets"]],
+            profile_id,
         )
         self.insert(
-            db,
-            "budgets",
+            db, "bills",
+            [(name, amount, day) for name, amount, day in data["bills"]],
+            profile_id,
+        )
+        self.insert(
+            db, "subscriptions",
+            [(name, amount, day) for name, amount, day in data["subscriptions"]],
+            profile_id,
+        )
+        self.insert(
+            db, "paychecks",
             [
-                (month, name, amount)
-                for name, amount in [
-                    ("Housing", 105000),
-                    ("Groceries", 40000),
-                    ("Utilities", 20000),
-                    ("Transport", 20000),
-                    ("Subscriptions", 32000),
-                    ("Personal", 12000),
-                ]
+                (d(day), name, amount, essentials, savings, other)
+                for day, name, amount, essentials, savings, other
+                in data["paychecks"]
             ],
+            profile_id,
+        )
+        self.insert(db, "debts", list(data["debts"]), profile_id)
+        self.insert(db, "goals", list(data["goals"]), profile_id)
+        self.insert(db, "accounts", list(data["accounts"]), profile_id)
+        self.insert(
+            db, "meals",
+            [(d(day), name, slot) for day, name, slot in data["meals"]],
+            profile_id,
         )
         self.insert(
-            db,
-            "bills",
-            [("Rent", 105000, 3), ("Internet", 6000, 10), ("Electricity", 10223, 16)],
+            db, "groceries",
+            [(month, name, amount, qty, 0) for name, amount, qty in data["groceries"]],
+            profile_id,
         )
-        self.insert(
-            db,
-            "subscriptions",
-            [
-                ("Streaming bundle", 2999, 4),
-                ("Fitness membership", 6900, 7),
-                ("Software suite", 5999, 12),
-                ("Mobile plan", 7999, 16),
-                ("Cloud storage", 999, 20),
-                ("Meal membership", 7031, 25),
-            ],
-        )
-        self.insert(
-            db,
-            "paychecks",
-            [
-                (d(1), "Paycheck", 320000, 180000, 60000, 20000),
-                (d(12), "Freelance work", 35000, 10000, 15000, 5000),
-            ],
-        )
-        self.insert(
-            db,
-            "debts",
-            [("Auto loan", 950000, 1400000), ("Credit card", 400000, 520000)],
-        )
-        self.insert(
-            db,
-            "goals",
-            [
-                ("Emergency fund", 200000, 500000),
-                ("Vacation", 57000, 250000),
-                ("Home upgrades", 20000, 150000),
-            ],
-        )
-        self.insert(
-            db,
-            "accounts",
-            [
-                ("Home equity value", 5800000, "Asset"),
-                ("Investments", 997000, "Asset"),
-                ("Cash and savings", 390000, "Asset"),
-                ("Other liabilities", 0, "Liability"),
-            ],
-        )
-        self.insert(
-            db,
-            "meals",
-            [
-                (d(5), "Lemon chicken and rice", "Dinner"),
-                (d(6), "Black bean tacos", "Dinner"),
-                (d(7), "Roasted vegetable wraps", "Lunch"),
-            ],
-        )
-        self.insert(
-            db,
-            "groceries",
-            [
-                (month, "Chicken breast", 900, 1, 0),
-                (month, "Brown rice", 350, 1, 0),
-                (month, "Bell peppers", 150, 3, 0),
-            ],
-        )
-        # 52-week challenge: pre-mark the first 20 weeks, like the
-        # TypeScript app. Target stays $1,378 (sum of weeks 1..52).
-        db.executemany(
-            "INSERT INTO challenge VALUES (?)", [(week,) for week in range(1, 21)]
-        )
+        # 52-week challenge: the Personal preset pre-marks the first
+        # 20 weeks, like the TypeScript app. Target stays $1,378
+        # (sum of weeks 1..52).
+        if data["challenge_weeks"]:
+            db.executemany(
+                "INSERT INTO challenge VALUES (?, ?)",
+                [(profile_id, week) for week in data["challenge_weeks"]],
+            )
+
+    # ---- Profiles ----
+
+    def list_profiles(self):
+        """All profiles, sanitised: a corrupt or hand-edited row falls
+        back to safe values instead of crashing startup."""
+        with self.connect() as db:
+            rows = db.execute("SELECT * FROM profiles ORDER BY id").fetchall()
+        profiles = []
+        for row in rows:
+            currency = _valid_currency(row["currency"]) or "USD"
+            profiles.append(
+                {
+                    "id": row["id"],
+                    "name": row["name"] if isinstance(row["name"], str) and row["name"].strip() else "Profile",
+                    "kind": row["kind"] if is_profile_kind(row["kind"]) else "custom",
+                    "preset": row["preset"] if is_preset(row["preset"]) else "blank",
+                    "currency": currency,
+                    "seed_transactions": bool(row["seed_transactions"]),
+                    "created": row["created"],
+                }
+            )
+        return profiles
+
+    def get_profile(self, profile_id):
+        if not isinstance(profile_id, int) or isinstance(profile_id, bool):
+            return None
+        for profile in self.list_profiles():
+            if profile["id"] == profile_id:
+                return profile
+        return None
+
+    def set_profile(self, profile_id):
+        """Switch the active profile. Returns False when the id does
+        not exist (the active profile is left unchanged)."""
+        profile = self.get_profile(profile_id)
+        if profile is None:
+            return False
+        self.profile_id = profile["id"]
+        with self.connect() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO preferences VALUES ('active_profile_id', ?)",
+                (json.dumps(profile["id"]),),
+            )
+        return True
+
+    def create_profile(self, name, kind, preset, currency, month=None):
+        """Create a profile seeded from a preset and switch to it.
+        Returns the new profile dict."""
+        preset = preset if is_preset(preset) else "blank"
+        kind = kind if is_profile_kind(kind) else preset_kind(preset)
+        currency = _valid_currency(currency) or "USD"
+        name = name.strip() if isinstance(name, str) else ""
+        if not name:
+            name = "Profile"
+        month = month or date.today().isoformat()[:7]
+        if _valid_month(month) is None:
+            raise ValueError(f"Invalid month: {month!r}")
+        with self.connect() as db:
+            cursor = db.execute(
+                "INSERT INTO profiles (name, kind, preset, currency, "
+                "seed_transactions, created) VALUES (?, ?, ?, ?, 0, ?)",
+                (name, kind, preset, currency, date.today().isoformat()),
+            )
+            profile_id = cursor.lastrowid
+            self.seed_preset(db, month, preset, profile_id)
+        self.set_profile(profile_id)
+        return self.get_profile(profile_id)
+
+    def rename_profile(self, profile_id, name):
+        if not isinstance(name, str) or not name.strip():
+            return False
+        if self.get_profile(profile_id) is None:
+            return False
+        with self.connect() as db:
+            db.execute(
+                "UPDATE profiles SET name = ? WHERE id = ?",
+                (name.strip(), profile_id),
+            )
+        return True
+
+    def delete_profile(self, profile_id):
+        """Delete a profile and all of its books. Refuses the last
+        profile and unknown ids (returns False); on success the
+        active profile falls back to the first remaining one."""
+        profiles = self.list_profiles()
+        if len(profiles) <= 1:
+            return False
+        if not any(p["id"] == profile_id for p in profiles):
+            return False
+        with self.connect() as db:
+            for table in (*FIELDS, "challenge", "bill_payments"):
+                db.execute(
+                    f"DELETE FROM {table} WHERE profile_id = ?",
+                    (profile_id,),
+                )
+            db.execute("DELETE FROM profiles WHERE id = ?", (profile_id,))
+        if self.profile_id == profile_id:
+            remaining = self.list_profiles()
+            if remaining:
+                self.set_profile(remaining[0]["id"])
+        return True
+
+    def set_profile_currency(self, profile_id, currency):
+        if _valid_currency(currency) is None:
+            return False
+        if self.get_profile(profile_id) is None:
+            return False
+        with self.connect() as db:
+            db.execute(
+                "UPDATE profiles SET currency = ? WHERE id = ?",
+                (currency, profile_id),
+            )
+        return True
