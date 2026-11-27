@@ -40,6 +40,9 @@ jobs:
       - name: Build web assets, sync Capacitor, and assemble APKs
         env:
           BUILD_UNSIGNED_RELEASE: ${{ github.event_name != 'workflow_dispatch' || inputs.unsigned_release }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: bash scripts/packaging/android.sh
       - name: Upload Android APKs
         uses: actions/upload-artifact@v4
