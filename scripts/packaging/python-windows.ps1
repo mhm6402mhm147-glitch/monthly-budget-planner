@@ -4,6 +4,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Flet/rich print non-ASCII characters (e.g. ✅) during the Windows build.
+# The default Windows console encoding (cp1252) cannot represent them and
+# crashes the build with UnicodeEncodeError, so force UTF-8 output first.
+$env:PYTHONIOENCODING = 'utf-8'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+try { chcp 65001 | Out-Null } catch { }
 $sourcePath = (Resolve-Path $Source).Path
 $outputPath = [IO.Path]::GetFullPath($Output)
 $null = New-Item -ItemType Directory -Force -Path $outputPath

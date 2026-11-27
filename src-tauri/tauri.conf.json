@@ -26,7 +26,8 @@
     "category": "Finance",
     "copyright": "",
     "icon": [
-      "icons/icon.png"
+      "icons/icon.png",
+      "icons/icon.ico"
     ],
     "longDescription": "",
     "shortDescription": "Monthly Budget Planner",
