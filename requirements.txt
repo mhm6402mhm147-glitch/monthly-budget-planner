@@ -1,10 +1,10 @@
-flet[all]==0.86.5
-# fastapi is load-bearing even though no app code imports it: flet-web
-# 0.86.5 calls FastAPI(openapi_prefix=...), which newer FastAPI versions
-# removed. With FastAPI 0.165.0, `flet run --web` fails at launch with
-# "TypeError: FastAPI.__init__() got an unexpected keyword argument
-# 'openapi_prefix'". Do NOT remove or upgrade this pin without re-running
-# the `flet run --web` smoke test.
+flet[all]==1.1.4
+# fastapi 0.115.14 is kept (it still satisfies flet-web 1.1.4, which
+# requires fastapi>=0.115.12) and is no longer load-bearing: flet-web
+# 1.1.4 no longer passes openapi_prefix to FastAPI() — it maps it to
+# root_path instead — so newer FastAPI versions would also work. Kept
+# pinned to the known-good combination; re-run the `flet run --web`
+# smoke test if it is ever changed.
 fastapi==0.115.14
 requests>=2.32.4,<3
 Babel>=2.17,<3

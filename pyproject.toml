@@ -4,11 +4,12 @@ version = "1.0.0"
 description = "Local-first Monthly Budget Planner for desktop and Android"
 requires-python = ">=3.10"
 dependencies = [
-    "flet[all]==0.86.5",
-    # Load-bearing pin: flet-web 0.86.5 needs FastAPI 0.115.x
-    # (newer versions removed the openapi_prefix argument it passes).
-    # See requirements.txt; do not remove/upgrade without re-running
-    # the `flet run --web` smoke test.
+    "flet[all]==1.1.4",
+    # fastapi 0.115.14 is kept: it still satisfies flet-web 1.1.4
+    # (which requires fastapi>=0.115.12). It is no longer load-bearing
+    # as it was on flet 0.86.5 — flet-web 1.1.4 no longer passes
+    # openapi_prefix to FastAPI(). See requirements.txt; re-run the
+    # `flet run --web` smoke test if this pin is ever changed.
     "fastapi==0.115.14",
     "requests>=2.32.4,<3",
     "Babel>=2.17,<3",
