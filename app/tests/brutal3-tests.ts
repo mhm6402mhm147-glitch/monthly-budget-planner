@@ -19,6 +19,7 @@ import {
 } from '../src/utils/calculations'
 import { transactionsToCsv, CSV_COLUMNS } from '../src/utils/exportCsv'
 import { formatCurrency, convertFromUsd, rateFor, CURRENCIES, isSupportedCurrency, setLiveRates } from '../src/data/currencies'
+import { isColorScheme } from '../src/data/colorSchemes'
 import { formatMoney, formatPercent, uid } from '../src/utils/format'
 import { t, translations, LANGS } from '../src/i18n/translations'
 import {
@@ -206,7 +207,7 @@ console.log('\n== R3-2. PROPERTY-BASED CHECKS ==')
   }
   check('P1: totals reconcile with sum-of-parts over 2,000 random sets', propFail === 0, `${propFail} failures`)
 
-  // P2: currency conversion round-trip within 1 cent (numeric, all 15)
+  // P2: currency conversion round-trip within 1 cent (numeric, all 154 supported)
   let rtFail = 0, rtWorst = 0
   for (const c of CURRENCIES) {
     for (let i = 0; i < 200; i++) {
@@ -368,11 +369,11 @@ console.log('\n== R3-3. STATE-MACHINE ABUSE: 10,000 random reducer actions, host
   const reducer = new Function(
     'demoData', 'isValidMonth', 'isSupportedCurrency', 'LANGUAGE_CODES', 'PAYMENT_METHODS',
     'sanitizeAmount', 'sanitizeDay', 'safeInt', 'safeMoney', 'safeNonNegative',
-    'safeNumber', 'safeString', 'uid',
+    'safeNumber', 'safeString', 'uid', 'isColorScheme',
     `${closureSrc}; return reducer;`,
   )(demoData, isValidMonth, isSupportedCurrency, new Set(LANGS.map((l) => l.code)),
     new Set(['Cash', 'Card', 'Bank Transfer']), sanitizeAmount, sanitizeDay,
-    safeInt, safeMoney, safeNonNegative, safeNumber, safeString, uid)
+    safeInt, safeMoney, safeNonNegative, safeNumber, safeString, uid, isColorScheme)
   void extract
 
   const hostile = (v: unknown) => v
@@ -540,11 +541,12 @@ console.log('\n== R3-4. STORAGE ABUSE ==')
       'localStorage', 'demoData', 'STORAGE_KEY', 'LANGUAGE_CODES', 'PAYMENT_METHODS',
       'isValidMonth', 'isSupportedCurrency', 'sanitizeAmount', 'sanitizeDay',
       'safeInt', 'safeMoney', 'safeNonNegative', 'safeNumber', 'safeString', 'uid',
+      'isColorScheme',
       `${loadSrc}; return loadInitial();`,
     )
     return fn(makeLS(raw, throwing), demoData, 'monthly-budget-planner-v1', LANGUAGE_CODES,
       PAYMENT_METHODS, isValidMonth, isSupportedCurrency, sanitizeAmount, sanitizeDay,
-      safeInt, safeMoney, safeNonNegative, safeNumber, safeString, uid)
+      safeInt, safeMoney, safeNonNegative, safeNumber, safeString, uid, isColorScheme)
   }
   const demo = demoData()
   // 5 MB of junk in storage
@@ -607,7 +609,24 @@ console.log('\n== R3-5. RATES ABUSE ==')
     }
     throw new Error('extract failed')
   }
-  const CODES = ['USD', 'EUR', 'GBP', 'PKR', 'INR', 'AED', 'CAD', 'AUD', 'JPY', 'CNY', 'SAR', 'TRY', 'BDT', 'NGN', 'KES']
+  const CODES = [
+    'AED', 'AFN', 'ALL', 'AMD', 'AOA', 'ARS', 'AUD', 'AWG', 'AZN', 'BAM',
+    'BBD', 'BDT', 'BHD', 'BIF', 'BMD', 'BND', 'BOB', 'BRL', 'BSD', 'BTN',
+    'BWP', 'BYN', 'BZD', 'CAD', 'CDF', 'CHF', 'CLP', 'CNY', 'COP', 'CRC',
+    'CUP', 'CVE', 'CZK', 'DJF', 'DKK', 'DOP', 'DZD', 'EGP', 'ERN', 'ETB',
+    'EUR', 'FJD', 'FKP', 'GBP', 'GEL', 'GHS', 'GIP', 'GMD', 'GNF', 'GTQ',
+    'GYD', 'HKD', 'HNL', 'HTG', 'HUF', 'IDR', 'ILS', 'INR', 'IQD', 'IRR',
+    'ISK', 'JMD', 'JOD', 'JPY', 'KES', 'KGS', 'KHR', 'KMF', 'KPW', 'KRW',
+    'KWD', 'KYD', 'KZT', 'LAK', 'LBP', 'LKR', 'LRD', 'LSL', 'LYD', 'MAD',
+    'MDL', 'MGA', 'MKD', 'MMK', 'MNT', 'MOP', 'MRU', 'MUR', 'MVR', 'MWK',
+    'MXN', 'MYR', 'MZN', 'NAD', 'NGN', 'NIO', 'NOK', 'NPR', 'NZD', 'OMR',
+    'PAB', 'PEN', 'PGK', 'PHP', 'PKR', 'PLN', 'PYG', 'QAR', 'RON', 'RSD',
+    'RUB', 'RWF', 'SAR', 'SBD', 'SCR', 'SDG', 'SEK', 'SGD', 'SHP', 'SLE',
+    'SOS', 'SRD', 'SSP', 'STN', 'SVC', 'SYP', 'SZL', 'THB', 'TJS', 'TMT',
+    'TND', 'TOP', 'TRY', 'TTD', 'TWD', 'TZS', 'UAH', 'UGX', 'USD', 'UYU',
+    'UZS', 'VES', 'VND', 'VUV', 'WST', 'XAF', 'XCD', 'XCG', 'XOF', 'XPF',
+    'YER', 'ZAR', 'ZMW', 'ZWG',
+  ]
   const pickRates = new Function('CODES', `${stripTs(extract('pickRates'))}; return pickRates;`)(CODES)
   // readCache calls pickRates (module-level) — extract both together.
   const makeReadCache = new Function('localStorage', 'RATES_CACHE_KEY', 'CODES', `${stripTs(extract('pickRates') + '\n' + extract('readCache'))}; return readCache;`)
@@ -630,7 +649,7 @@ console.log('\n== R3-5. RATES ABUSE ==')
     setLiveRates(null)
     return !s.includes('∞') && !s.includes('NaN')
   })(), (() => { setLiveRates({ EUR: Infinity } as any); const s = formatCurrency(100, 'EUR'); setLiveRates(null); return s })())
-  // 100 currencies in the payload — only the 15 known are kept
+  // 100 currencies in the payload — only the known codes are kept
   const many: any = { rates: {} }
   for (let i = 0; i < 100; i++) many.rates[`CUR${i}`] = 1.5
   many.rates.EUR = 0.92
@@ -807,11 +826,11 @@ console.log('\n== R3-7. PERFORMANCE: 100,000 transactions ==')
   const reducer = new Function(
     'demoData', 'isValidMonth', 'isSupportedCurrency', 'LANGUAGE_CODES', 'PAYMENT_METHODS',
     'sanitizeAmount', 'sanitizeDay', 'safeInt', 'safeMoney', 'safeNonNegative',
-    'safeNumber', 'safeString', 'uid',
+    'safeNumber', 'safeString', 'uid', 'isColorScheme',
     `${stripTs(extractReducer())}; return reducer;`,
   )(demoData, isValidMonth, isSupportedCurrency, new Set(LANGS.map((l) => l.code)),
     new Set(['Cash', 'Card', 'Bank Transfer']), sanitizeAmount, sanitizeDay,
-    safeInt, safeMoney, safeNonNegative, safeNumber, safeString, uid)
+    safeInt, safeMoney, safeNonNegative, safeNumber, safeString, uid, isColorScheme)
   let st: AppState = demoData()
   if ((global as any).gc) (global as any).gc()
   const mem0 = process.memoryUsage().heapUsed

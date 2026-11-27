@@ -33,6 +33,11 @@ if [[ ! -f android/gradlew || ! -f android/gradle/wrapper/gradle-wrapper.propert
 fi
 npx --no-install cap sync android
 test -f android/app/src/main/assets/public/index.html
+# The generated app/android project ships with no release signing config
+# (the checked-in root android/ is not what CI builds), so inject the MHM
+# signing config into it. Without this, Gradle builds an unsigned release
+# APK and apksigner verify fails with "Missing META-INF/MANIFEST.MF".
+node "$root/scripts/packaging/android-signing.mjs" android/app/build.gradle
 
 cd android
 wrapper_version="$(sed -nE 's@.*gradle-([0-9]+\.[0-9]+)(\.[0-9]+)?-(bin|all)\.zip.*@\1@p' gradle/wrapper/gradle-wrapper.properties | head -n 1)"
@@ -77,6 +82,10 @@ if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
   echo 'Signing the release APK with the MHM keystore.'
   keystore_file="$root/.packaging/release.keystore"
   printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore_file"
+  if [[ ! -s "$keystore_file" ]]; then
+    echo '::error::Decoded keystore is empty — check the ANDROID_KEYSTORE_BASE64 secret.'
+    exit 1
+  fi
   cat >> gradle.properties <<EOF
 MHM_STORE_FILE=$keystore_file
 MHM_STORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD
@@ -86,7 +95,15 @@ EOF
   bash ./gradlew --no-daemon :app:assembleRelease
   signed_count=0
   while IFS= read -r -d '' apk; do
-    "$signer" verify --verbose "$apk" | grep -q 'Verified using v2 scheme' || "$signer" verify "$apk"
+    # Strict check: an unsigned APK must fail here with a clear diagnosis,
+    # never slip through as an artifact.
+    if ! "$signer" verify "$apk" >"$root/.packaging/verify.log" 2>&1; then
+      echo "::error::Release APK failed signature verification: $apk"
+      cat "$root/.packaging/verify.log"
+      echo 'META-INF contents:'
+      unzip -Z1 "$apk" | grep '^META-INF/' || echo '(no META-INF entries — APK is unsigned)'
+      exit 1
+    fi
     name="$(basename "$apk")"
     cp "$apk" "$out/monthly-budget-planner-${name#app-}"
     signed_count=$((signed_count + 1))

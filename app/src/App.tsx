@@ -66,6 +66,13 @@ export default function App() {
     document.documentElement.dir = RTL_LANGS.has(lang) ? 'rtl' : 'ltr'
   }, [lang])
 
+  // Colour scheme: styles.css overrides the --teal/--gold/--bg/...
+  // variables per data-color-scheme value, so the whole app recolours.
+  const scheme = state.settings.colorScheme ?? 'teal-gold'
+  useEffect(() => {
+    document.documentElement.dataset.colorScheme = scheme
+  }, [scheme])
+
   // Keyboard undo: Ctrl/Cmd+Z restores the deleted transaction, but
   // never hijacks typing inside a form field.
   useEffect(() => {

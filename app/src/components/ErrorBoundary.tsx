@@ -30,7 +30,10 @@ export default class ErrorBoundary extends Component<Props, State> {
   private resetAndReload = () => {
     try {
       localStorage.removeItem(STORAGE_KEY)
+      // Rates cache keys: v1 covered only 15 currencies, v2 the full
+      // 154 — clear both so a reset never leaves a stale table behind.
       localStorage.removeItem('monthly-budget-planner-rates-v1')
+      localStorage.removeItem('monthly-budget-planner-rates-v2')
     } catch {
       // storage unavailable — reload anyway
     }

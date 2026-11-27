@@ -1,13 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { setLiveRates, type CurrencyCode } from '../data/currencies'
+import { CURRENCIES, setLiveRates, type CurrencyCode } from '../data/currencies'
 
-export const RATES_CACHE_KEY = 'monthly-budget-planner-rates-v1'
+export const RATES_CACHE_KEY = 'monthly-budget-planner-rates-v2'
 const ONE_HOUR_MS = 60 * 60 * 1000
 
-const CODES: CurrencyCode[] = [
-  'USD', 'EUR', 'GBP', 'PKR', 'INR', 'AED', 'CAD', 'AUD',
-  'JPY', 'CNY', 'SAR', 'TRY', 'BDT', 'NGN', 'KES',
-]
+// All 154 supported codes. Kept as a module-level constant (rather
+// than inlined in pickRates) so the test harnesses can extract
+// pickRates/readCache verbatim and inject their own CODES list.
+const CODES: CurrencyCode[] = CURRENCIES.map((c) => c.code)
 
 export type RatesSource = 'live' | 'cached' | 'fixed'
 
@@ -123,9 +123,14 @@ export function RatesProvider({ children }: { children: ReactNode }) {
     try {
       const rates = await fetchLiveRates()
       const fetchedAt = new Date()
-      setLiveRates(rates)
+      // Merge over the cached table: the fallback source (Frankfurter)
+      // only covers ~30 currencies, so replacing the whole table with
+      // it would drop the other ~120 to USD display. Fresh rates win;
+      // codes the new payload lacks keep their last known rate.
+      const merged = { ...cached?.rates, ...rates }
+      setLiveRates(merged)
       try {
-        localStorage.setItem(RATES_CACHE_KEY, JSON.stringify({ rates, fetchedAt: fetchedAt.toISOString() }))
+        localStorage.setItem(RATES_CACHE_KEY, JSON.stringify({ rates: merged, fetchedAt: fetchedAt.toISOString() }))
       } catch {
         // storage unavailable — live rates still work in memory
       }

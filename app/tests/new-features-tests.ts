@@ -22,7 +22,8 @@ import {
   isValidMonth, sanitizeAmount, sanitizeDay, safeInt, safeMoney,
   safeNonNegative, safeNumber, safeString,
 } from '../src/utils/validation'
-import { isSupportedCurrency } from '../src/data/currencies'
+import { CURRENCIES, formatCurrency, hasRate, isSupportedCurrency, setLiveRates } from '../src/data/currencies'
+import { COLOR_SCHEMES, isColorScheme } from '../src/data/colorSchemes'
 import { uid } from '../src/utils/format'
 import type { AppState, RecurringRule, Transaction } from '../src/types'
 
@@ -246,6 +247,51 @@ console.log('\n== 7. I18N: NEW KEYS IN ALL 11 LANGUAGES ==')
   }
   check('all new keys present in all 11 languages', missing === 0, `${missing} missing`)
   check('t() falls back to English for unknown key', t('fr', 'noSuchKey' as never) === 'noSuchKey')
+}
+
+console.log('\n== 7. ALL-WORLD CURRENCIES + COLOUR SCHEMES ==')
+{
+  check('154 circulating fiat currencies listed', CURRENCIES.length === 154, `got ${CURRENCIES.length}`)
+  check('currency codes unique, labels non-empty', (() => {
+    const codes = CURRENCIES.map((c) => c.code)
+    return new Set(codes).size === codes.length && CURRENCIES.every((c) => c.label.trim().length > 0)
+  })())
+  check('no funds/metal/supranational codes listed', !CURRENCIES.some((c) => ['XAU', 'XAG', 'XPT', 'XDR', 'CLF', 'BOV', 'VED', 'XXX'].includes(c.code)))
+  // Live exotic rates (as er-api returns them) are accepted.
+  setLiveRates({ ZMW: 20.816284, MGA: 4580.973134, VUV: 121.965913, KHR: 4067.555337 } as any)
+  check('exotic live rates accepted (ZMW/MGA/VUV/KHR)', hasRate('ZMW') && hasRate('MGA') && hasRate('VUV') && hasRate('KHR'))
+  check('formatCurrency uses live exotic rate', formatCurrency(10, 'ZMW').includes('208.16'), formatCurrency(10, 'ZMW'))
+  // No rate at all: shown in USD, never NaN/crash/meaningless 1:1.
+  setLiveRates({})
+  check('no rate -> hasRate false for unfetched currency', !hasRate('ZMW'))
+  check('no rate -> amount shown in USD', formatCurrency(100, 'ZMW') === '$100.00', formatCurrency(100, 'ZMW'))
+  check('no rate -> USD itself always has a rate', hasRate('USD'))
+  check('fixed pegs cover the two codes er-api never returns (SVC/KPW)', hasRate('SVC') && hasRate('KPW') && formatCurrency(1, 'SVC').includes('8.75'), formatCurrency(1, 'SVC'))
+  // Decimal handling through the real formatter.
+  setLiveRates({ JPY: 149, KWD: 0.31198 } as any)
+  check('JPY formats with 0 decimals', formatCurrency(100, 'JPY') === '¥14,900', formatCurrency(100, 'JPY'))
+  check('KWD formats with 3 decimals', /\.312$/.test(formatCurrency(1, 'KWD')), formatCurrency(1, 'KWD'))
+  setLiveRates(null)
+  // Colour schemes.
+  check('6 colour schemes listed', COLOR_SCHEMES.length === 6, `got ${COLOR_SCHEMES.length}`)
+  check('isColorScheme accepts all 6, rejects garbage', COLOR_SCHEMES.every((s) => isColorScheme(s.id)) && !isColorScheme('neon') && !isColorScheme(''))
+  check('backup round-trips the colour scheme', (() => {
+    const st = demoData()
+    st.settings.colorScheme = 'ocean'
+    const parsed = parseBackup(buildBackup(st))
+    return parsed.ok && parsed.state.settings.colorScheme === 'ocean'
+  })())
+  check('backup with unknown scheme falls back to teal-gold', (() => {
+    const st = demoData()
+    const raw = JSON.parse(buildBackup(st)) as any
+    raw.state.settings.colorScheme = 'neon'
+    const parsed = parseBackup(JSON.stringify(raw))
+    return parsed.ok && parsed.state.settings.colorScheme === 'teal-gold'
+  })())
+  check('new i18n keys present in all 11 languages', (() => {
+    const keys = ['searchCurrencies', 'noCurrencyMatch', 'rateUnavailableUsd', 'colorScheme'] as const
+    return LANGS.every((l) => keys.every((k) => !!translations[l.code]?.[k]))
+  })())
 }
 
 console.log('\n== SUMMARY ==')

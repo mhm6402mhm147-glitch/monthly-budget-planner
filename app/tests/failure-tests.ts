@@ -135,7 +135,7 @@ console.log('\n== 3. CSV EXPORT ==')
 
 console.log('\n== 4. CURRENCY / Intl ==')
 {
-  check('15 currencies listed', CURRENCIES.length === 15, `got ${CURRENCIES.length}`)
+  check('154 currencies listed', CURRENCIES.length === 154, `got ${CURRENCIES.length}`)
   check('rateFor USD = 1', rateFor('USD') === 1)
   check('formatCurrency with undefined code falls back to USD $100.00', formatCurrency(100, undefined as any) === '$100.00')
   check('formatCurrency with 2-letter code "US" falls back to USD', formatCurrency(100, 'US' as any) === '$100.00')
@@ -300,18 +300,21 @@ console.log('\n== 8. STORE — loadInitial (verbatim extraction) ==')
   // Import the real validation helpers for the extracted closure.
   const { isValidMonth, sanitizeAmount, sanitizeDay, safeInt, safeMoney, safeNonNegative, safeNumber, safeString } = await import('../src/utils/validation')
   const { isSupportedCurrency } = await import('../src/data/currencies')
+  const { isColorScheme } = await import('../src/data/colorSchemes')
   const { uid } = await import('../src/utils/format')
   const load = (raw: string | null, throwing = false) => {
     const fn = new Function(
       'localStorage', 'demoData', 'STORAGE_KEY', 'LANGUAGE_CODES', 'PAYMENT_METHODS',
       'isValidMonth', 'isSupportedCurrency', 'sanitizeAmount', 'sanitizeDay',
       'safeInt', 'safeMoney', 'safeNonNegative', 'safeNumber', 'safeString', 'uid',
+      'isColorScheme',
       `${loadSrc}; return loadInitial();`,
     )
     return fn(
       makeLS(raw, throwing), demoData, 'monthly-budget-planner-v1', LANGUAGE_CODES,
       PAYMENT_METHODS, isValidMonth, isSupportedCurrency, sanitizeAmount, sanitizeDay,
       safeInt, safeMoney, safeNonNegative, safeNumber, safeString, uid,
+      isColorScheme,
     )
   }
   const good = load(JSON.stringify(demoData()))

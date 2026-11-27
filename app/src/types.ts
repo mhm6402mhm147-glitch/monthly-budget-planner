@@ -141,11 +141,13 @@ export type Language =
   | 'ur'
 
 import type { CurrencyCode } from './data/currencies'
+import type { ColorScheme } from './data/colorSchemes'
 
 export interface Settings {
   language: Language
   billAlertDays: number
   currency: CurrencyCode
+  colorScheme: ColorScheme
 }
 
 /** One month of totals-only history (previous year): no individual

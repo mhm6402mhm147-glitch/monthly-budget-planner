@@ -2,7 +2,8 @@ import { useRef, useState } from 'react'
 import { useStore } from '../state/store'
 import { useRates } from '../state/rates'
 import { LANGS, RTL_LANGS, t } from '../i18n/translations'
-import { CURRENCIES } from '../data/currencies'
+import { CURRENCIES, hasRate } from '../data/currencies'
+import { COLOR_SCHEMES } from '../data/colorSchemes'
 import { formatMoney } from '../utils/format'
 import { downloadCsv } from '../utils/exportCsv'
 import { downloadBackup, parseBackup } from '../utils/backup'
@@ -15,6 +16,7 @@ export default function Settings() {
   const rates = useRates()
   const [backupMsg, setBackupMsg] = useState('')
   const [backupIsError, setBackupIsError] = useState(false)
+  const [currencyQuery, setCurrencyQuery] = useState('')
   const fileRef = useRef<HTMLInputElement | null>(null)
   // With two years of history, the totals here are for the budget
   // month — the all-time sum would mix 24 months together.
@@ -76,8 +78,20 @@ export default function Settings() {
       </div>
       <div className="card">
         <h3>{t(lang, 'displayCurrency')}</h3>
+        <input
+          type="search"
+          value={currencyQuery}
+          onChange={(e) => setCurrencyQuery(e.target.value)}
+          placeholder={t(lang, 'searchCurrencies')}
+          aria-label={t(lang, 'searchCurrencies')}
+          style={{ width: '100%', marginBottom: 8 }}
+        />
         <div className="lang-grid">
-          {CURRENCIES.map((c) => (
+          {CURRENCIES.filter((c) => {
+            const q = currencyQuery.trim().toLowerCase()
+            if (!q) return true
+            return c.code.toLowerCase().includes(q) || c.label.toLowerCase().includes(q)
+          }).map((c) => (
             <button
               key={c.code}
               className={state.settings.currency === c.code ? 'active' : ''}
@@ -88,6 +102,15 @@ export default function Settings() {
             </button>
           ))}
         </div>
+        {CURRENCIES.filter((c) => {
+          const q = currencyQuery.trim().toLowerCase()
+          return q && !c.code.toLowerCase().includes(q) && !c.label.toLowerCase().includes(q)
+        }).length === CURRENCIES.length && (
+          <p className="muted">{t(lang, 'noCurrencyMatch')}</p>
+        )}
+        {!hasRate(state.settings.currency) && (
+          <p className="muted">⚠ {t(lang, 'rateUnavailableUsd')}</p>
+        )}
         <p className="muted">
           {t(lang, 'net')}: {formatMoney(netAmount(monthTx), state.settings.currency)} · {t(lang, 'income')}: {formatMoney(totalIncome(monthTx), state.settings.currency)}
           <br />
@@ -107,6 +130,46 @@ export default function Settings() {
         <button onClick={() => void rates.refresh()} disabled={rates.loading}>
           {rates.loading ? '…' : `↻ ${t(lang, 'refresh')}`}
         </button>
+      </div>
+      <div className="card">
+        <h3>{t(lang, 'colorScheme')}</h3>
+        <div className="lang-grid">
+          {COLOR_SCHEMES.map((s) => (
+            <button
+              key={s.id}
+              className={state.settings.colorScheme === s.id ? 'active' : ''}
+              onClick={() => dispatch({ type: 'SET_COLOR_SCHEME', scheme: s.id })}
+              title={s.label}
+            >
+              <span
+                aria-hidden
+                style={{
+                  display: 'inline-block',
+                  width: 12,
+                  height: 12,
+                  borderRadius: 3,
+                  background: s.swatches[0],
+                  marginRight: 4,
+                  verticalAlign: '-1px',
+                }}
+              />
+              <span
+                aria-hidden
+                style={{
+                  display: 'inline-block',
+                  width: 12,
+                  height: 12,
+                  borderRadius: 3,
+                  background: s.swatches[1],
+                  marginRight: 6,
+                  verticalAlign: '-1px',
+                }}
+              />
+              {s.label}
+            </button>
+          ))}
+        </div>
+        <p className="muted">One click changes the whole app.</p>
       </div>
       <div className="card">
         <h3>{t(lang, 'billAlertWindow')}</h3>

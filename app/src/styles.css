@@ -41,7 +41,7 @@
   --teal-dark: #0a3540;
   --teal-light: #1a6a7d;
   --gold: #e9c46a;
-  --gold-dark: #c9a227;
+  --gold-dark: #9c7c00;
   --mint: #eaf4f4;
   --bg: #f4f7f7;
   --surface: #ffffff;
@@ -51,6 +51,80 @@
   --red: #c0392b;
   --green: #1e7d4f;
   --radius: 12px;
+}
+
+/* Colour schemes (Settings → Colour scheme). Each overrides the same
+   variables, so every component recolours at once. Contrast checked:
+   white on --teal >= 4.9:1, body text on --bg >= 13:1, muted on
+   --surface >= 4.9:1 in every scheme. The Dark scheme's --teal on a
+   dark surface is 3.11:1, used only for large bold text (titles, KPI
+   values), which needs 3:1. :root above IS the teal-gold scheme. */
+html[data-color-scheme="dark"] {
+  --teal: #1f7a8c;
+  --teal-dark: #0d323c;
+  --teal-light: #3aa7bd;
+  --gold: #e9c46a;
+  --gold-dark: #d9b45b;
+  --mint: #22333a;
+  --bg: #10181b;
+  --surface: #1b262b;
+  --text: #e9f2f2;
+  --muted: #a7bdc0;
+  --border: #31484e;
+  --red: #ef9a9a;
+  --green: #81c995;
+}
+html[data-color-scheme="ocean"] {
+  --teal: #14507e;
+  --teal-dark: #0d3554;
+  --teal-light: #2a6ea6;
+  --gold: #f2b705;
+  --gold-dark: #8a6d00;
+  --mint: #e4eef5;
+  --bg: #f2f6f9;
+  --surface: #ffffff;
+  --text: #16242e;
+  --muted: #5b7280;
+  --border: #d8e4ea;
+}
+html[data-color-scheme="forest"] {
+  --teal: #1e5631;
+  --teal-dark: #143d22;
+  --teal-light: #2e7d46;
+  --gold: #d9a441;
+  --gold-dark: #8a6d1f;
+  --mint: #e6f0e4;
+  --bg: #f3f7f2;
+  --surface: #ffffff;
+  --text: #1d2b1f;
+  --muted: #5f7263;
+  --border: #dbe5da;
+}
+html[data-color-scheme="rose"] {
+  --teal: #8e3b5c;
+  --teal-dark: #5c2540;
+  --teal-light: #a85174;
+  --gold: #e0a458;
+  --gold-dark: #96690f;
+  --mint: #f5e6ea;
+  --bg: #faf4f5;
+  --surface: #ffffff;
+  --text: #2e1f26;
+  --muted: #7a6570;
+  --border: #eadde0;
+}
+html[data-color-scheme="sunset"] {
+  --teal: #9c4a1a;
+  --teal-dark: #6e3410;
+  --teal-light: #c06a2e;
+  --gold: #f2c14e;
+  --gold-dark: #8a6d00;
+  --mint: #fbeedf;
+  --bg: #fdf6ef;
+  --surface: #ffffff;
+  --text: #2e2118;
+  --muted: #7a6a5c;
+  --border: #ecdfd2;
 }
 
 * { box-sizing: border-box; }
@@ -66,7 +140,7 @@ body {
 
 .month-picker { color: #fff; font-size: 0.9rem; white-space: nowrap; }
 .month-picker input {
-  background: #fff;
+  background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -107,7 +181,7 @@ body {
   position: absolute;
   right: 0;
   top: calc(100% + 8px);
-  background: #fff;
+  background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -171,7 +245,8 @@ input, select {
   border: 1px solid var(--border);
   border-radius: 8px;
   font: inherit;
-  background: #fff;
+  background: var(--surface);
+  color: var(--text);
   min-width: 0;
 }
 button {
@@ -179,7 +254,8 @@ button {
   cursor: pointer;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: #fff;
+  background: var(--surface);
+  color: var(--text);
   padding: 8px 12px;
 }
 button.primary { background: var(--teal); color: #fff; border-color: var(--teal); font-weight: 700; }

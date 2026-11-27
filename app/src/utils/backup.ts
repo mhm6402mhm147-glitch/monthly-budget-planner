@@ -1,5 +1,6 @@
 import type { AppState, Language, Transaction } from '../types'
 import { isSupportedCurrency } from '../data/currencies'
+import { isColorScheme } from '../data/colorSchemes'
 import { LANGS } from '../i18n/translations'
 import { sanitizeRecurringRule } from './recurring'
 import {
@@ -199,6 +200,7 @@ export function parseBackup(text: string): BackupResult {
           : 'en',
         billAlertDays: safeInt(settingsRaw.billAlertDays, 1, 30, 7),
         currency: isSupportedCurrency(settingsRaw.currency) ? settingsRaw.currency : 'USD',
+        colorScheme: isColorScheme(settingsRaw.colorScheme) ? settingsRaw.colorScheme : 'teal-gold',
       },
     }
     return { ok: true, state }
