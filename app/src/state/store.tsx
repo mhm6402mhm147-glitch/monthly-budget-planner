@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import type {
-  AppState, Bill, Debt, Goal, GroceryItem, Language, RecurringRule, Subscription, Transaction,
+  AppState, Bill, Debt, Goal, GroceryItem, Language, PresetId, ProfileKind, ProfilesModel,
+  RecurringRule, Subscription, Transaction,
 } from '../types'
 import { isSupportedCurrency, type CurrencyCode } from '../data/currencies'
 import { isColorScheme, type ColorScheme } from '../data/colorSchemes'
@@ -12,6 +13,11 @@ import {
   safeString,
 } from '../utils/validation'
 import { uid } from '../utils/format'
+import {
+  PROFILES_KEY, appStateFromModel, applyAppStateToModel, createProfile,
+  demoModel, modelFromAppState, profileDataFromState, sanitizeModel,
+} from './profiles'
+import { isPresetId, presetKind, seedPreset } from '../data/presets'
 
 export const STORAGE_KEY = 'monthly-budget-planner-v1'
 
@@ -151,6 +157,13 @@ type Action =
   | { type: 'SET_MONTH'; month: string }
   | { type: 'RESET_DEMO' }
   | { type: 'CLEAR_ALL' }
+  // Profile actions: handled by the model reducer below, never by the
+  // single-profile reducer (its default case returns state unchanged).
+  | { type: 'SWITCH_PROFILE'; id: string }
+  | { type: 'CREATE_PROFILE'; name: string; kind: ProfileKind; preset: PresetId; currency: CurrencyCode }
+  | { type: 'RENAME_PROFILE'; id: string; name: string }
+  | { type: 'DELETE_PROFILE'; id: string }
+  | { type: 'RESTORE_MODEL'; model: ProfilesModel }
 
 function reducer(state: AppState, action: Action): AppState {
   // Every add/update payload is sanitised here, not just stored state:
@@ -325,6 +338,113 @@ function reducer(state: AppState, action: Action): AppState {
   }
 }
 
+/**
+ * --- Multi-profile model ---
+ *
+ * The single-profile reducer above is unchanged (the test harnesses
+ * extract it verbatim). Profiles live one level up: the provider
+ * keeps a ProfilesModel and derives the AppState view the components
+ * already use. Data actions run through the single-profile reducer
+ * on that view and are written back into the active profile;
+ * language / bill-alert window / colour scheme are global, currency
+ * is per profile.
+ */
+function modelReducer(model: ProfilesModel, action: Action): ProfilesModel {
+  switch (action.type) {
+    case 'SWITCH_PROFILE': {
+      if (!model.profiles.some((p) => p.id === action.id)) return model
+      return { ...model, activeProfileId: action.id }
+    }
+    case 'CREATE_PROFILE': {
+      const preset = isPresetId(action.preset) ? action.preset : 'blank'
+      const kind = action.kind === 'personal' || action.kind === 'family' ||
+        action.kind === 'organization' || action.kind === 'custom'
+        ? action.kind
+        : presetKind(preset)
+      const profile = createProfile(
+        action.name,
+        preset,
+        isSupportedCurrency(action.currency) ? action.currency : 'USD',
+        kind,
+      )
+      return {
+        ...model,
+        profiles: [...model.profiles, profile],
+        activeProfileId: profile.id,
+      }
+    }
+    case 'RENAME_PROFILE': {
+      const name = action.name.trim()
+      if (!name) return model
+      return {
+        ...model,
+        profiles: model.profiles.map((p) => (p.id === action.id ? { ...p, name } : p)),
+      }
+    }
+    case 'DELETE_PROFILE': {
+      // The last profile can never be deleted — deleting it would
+      // leave the app with no books at all.
+      if (model.profiles.length <= 1) return model
+      const profiles = model.profiles.filter((p) => p.id !== action.id)
+      if (profiles.length === model.profiles.length) return model
+      return {
+        ...model,
+        profiles,
+        activeProfileId:
+          model.activeProfileId === action.id ? profiles[0].id : model.activeProfileId,
+      }
+    }
+    case 'RESTORE_MODEL': {
+      // Backup import at model level: a sanitised model replaces the
+      // whole store; an unusable one leaves current data untouched.
+      return sanitizeModel(action.model) ?? model
+    }
+    case 'RESET_DEMO': {
+      // Reset re-seeds the active profile's own preset. The migrated
+      // default profile is the exception: it restores the demo data
+      // (with transactions), exactly as the single-profile app did.
+      const active = model.profiles.find((p) => p.id === model.activeProfileId) ?? model.profiles[0]
+      const data =
+        active.id === 'profile-default'
+          ? profileDataFromState(demoData())
+          : seedPreset(active.preset, profileDataFromState(demoData()))
+      return {
+        ...model,
+        profiles: model.profiles.map((p) => (p.id === active.id ? { ...p, data } : p)),
+      }
+    }
+    default: {
+      // Every other action is a data/global-settings action: run the
+      // hardened single-profile reducer on the derived view, then
+      // write the result back (books -> active profile, currency ->
+      // that profile, language/alerts/scheme -> global settings).
+      const next = reducer(appStateFromModel(model), action)
+      return applyAppStateToModel(model, next)
+    }
+  }
+}
+
+/** Load the multi-profile store. First run migrates the old
+ *  single-profile store (v1 key) into a default Personal profile
+ *  with all of its data intact; a corrupt model falls back the same
+ *  way, so startup can never crash on stored state. */
+function loadProfiles(): ProfilesModel {
+  try {
+    const raw = localStorage.getItem(PROFILES_KEY)
+    if (raw) {
+      const clean = sanitizeModel(JSON.parse(raw))
+      if (clean) return clean
+    }
+  } catch {
+    // fall through to migration / demo fallback
+  }
+  try {
+    return modelFromAppState(loadInitial())
+  } catch {
+    return demoModel()
+  }
+}
+
 function loadInitial(): AppState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -470,7 +590,13 @@ export interface LastDeleted {
 export const UNDO_TIMEOUT_MS = 8000
 
 interface StoreValue {
+  /** Derived view of the ACTIVE profile (the shape every component
+   *  already uses): its books + global settings + its currency. */
   state: AppState
+  /** The whole multi-profile store (for backup export / Settings). */
+  model: ProfilesModel
+  profiles: ProfilesModel['profiles']
+  activeProfileId: string
   dispatch: React.Dispatch<Action>
   /** The most recently deleted transaction, while Undo is available. */
   lastDeleted: LastDeleted | null
@@ -483,7 +609,9 @@ interface StoreValue {
 const StoreContext = createContext<StoreValue | null>(null)
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, undefined, loadInitial)
+  const [model, dispatch] = useReducer(modelReducer, undefined, loadProfiles)
+  // Derived view: recomputed only when the model changes.
+  const state = useMemo(() => appStateFromModel(model), [model])
   const [lastDeleted, setLastDeleted] = useState<LastDeleted | null>(null)
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -526,18 +654,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+      localStorage.setItem(PROFILES_KEY, JSON.stringify(model))
     } catch {
       // storage full or unavailable — app keeps working in memory
     }
-  }, [state])
+  }, [model])
 
   const value = useMemo(
-    () => ({ state, dispatch, lastDeleted, deleteTransaction, undoDelete }),
+    () => ({
+      state, model, profiles: model.profiles, activeProfileId: model.activeProfileId,
+      dispatch, lastDeleted, deleteTransaction, undoDelete,
+    }),
     // deleteTransaction/undoDelete close over the current state; they are
     // recreated every render, so the memo must follow state too.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state, lastDeleted],
+    [state, model, lastDeleted],
   )
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

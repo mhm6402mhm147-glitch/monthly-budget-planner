@@ -53,8 +53,9 @@ function pageLabel(lang: Parameters<typeof t>[0], page: Page): string {
 }
 
 export default function App() {
-  const { state, dispatch, lastDeleted, undoDelete } = useStore()
+  const { state, dispatch, lastDeleted, undoDelete, profiles, activeProfileId } = useStore()
   const lang = state.settings.language
+  const activeProfile = profiles.find((p) => p.id === activeProfileId)
   const [page, setPage] = useState<Page>('dashboard')
   const [menuOpen, setMenuOpen] = useState(false)
   const monthTx = inMonth(state.transactions, state.month)
@@ -111,6 +112,14 @@ export default function App() {
             aria-label={t(lang, 'budgetMonth')}
           />
         </label>
+        <button
+          className="profile-chip"
+          onClick={() => go('settings')}
+          title={t(lang, 'profiles')}
+          aria-label={t(lang, 'profiles')}
+        >
+          👤 {activeProfile?.name ?? ''}
+        </button>
         <div className="dropdown">
           <button onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen}>
             ☰ {t(lang, 'moreSections')} ▾

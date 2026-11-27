@@ -25,7 +25,12 @@ import {
 import { CURRENCIES, formatCurrency, hasRate, isSupportedCurrency, setLiveRates } from '../src/data/currencies'
 import { COLOR_SCHEMES, isColorScheme } from '../src/data/colorSchemes'
 import { uid } from '../src/utils/format'
-import type { AppState, RecurringRule, Transaction } from '../src/types'
+import type { AppState, ProfilesModel, RecurringRule, Transaction } from '../src/types'
+import {
+  appStateFromModel, applyAppStateToModel, createProfile, demoModel,
+  modelFromAppState, profileDataFromState, sanitizeModel,
+} from '../src/state/profiles'
+import { isPresetId, PRESETS, presetKind, seedPreset } from '../src/data/presets'
 
 const ESBUILD = '/home/hatch/workspace/monthly-budget-planner/app/node_modules/.bin/esbuild'
 function stripTs(tsCode: string): string {
@@ -84,6 +89,33 @@ function extractReducer(): (state: AppState, action: any) => AppState {
 }
 
 const reducer = extractReducer()
+
+// --- Extract the real model reducer (profiles layer) the same way. ---
+function extractModelReducer(): (model: ProfilesModel, action: any) => ProfilesModel {
+  const src = readFileSync(`${process.cwd()}/src/state/store.tsx`, 'utf8')
+  function grab(name: string): string {
+    const i = src.indexOf(`function ${name}`)
+    if (i < 0) throw new Error('extract failed ' + name)
+    const open = src.indexOf('{', i)
+    let depth = 0
+    for (let j = open; j < src.length; j++) {
+      if (src[j] === '{') depth++
+      if (src[j] === '}') { depth--; if (depth === 0) return src.slice(i, j + 1) }
+    }
+    throw new Error('extract failed')
+  }
+  const closureSrc = stripTs(grab('modelReducer'))
+  return new Function(
+    'sanitizeModel', 'createProfile', 'appStateFromModel', 'applyAppStateToModel',
+    'profileDataFromState', 'seedPreset', 'isPresetId', 'presetKind',
+    'isSupportedCurrency', 'demoData', 'reducer',
+    `${closureSrc}; return modelReducer;`,
+  )(sanitizeModel, createProfile, appStateFromModel, applyAppStateToModel,
+    profileDataFromState, seedPreset, isPresetId, presetKind,
+    isSupportedCurrency, demoData, reducer)
+}
+
+const modelReducer = extractModelReducer()
 
 console.log('\n== 1. DEMO TOTALS UNCHANGED (Nov 2026) ==')
 {
@@ -162,37 +194,50 @@ console.log('\n== 3. RECURRING TRANSACTIONS ==')
   check('sanitizeRecurringRule rejects garbage', sanitizeRecurringRule({ amount: 'x' }) === null)
 }
 
-console.log('\n== 4. JSON BACKUP / RESTORE ==')
+console.log('\n== 4. JSON BACKUP / RESTORE (v2 model) ==')
 {
-  const d = demoData()
-  const json = buildBackup(d)
+  // Backups are now at model level (all profiles), version 2.
+  const model = demoModel()
+  const json = buildBackup(model)
   const parsed = JSON.parse(json)
-  check('backup version is 1', parsed.version === 1)
-  check('backup carries recurring rules + settings', Array.isArray(parsed.state.recurringRules) && parsed.state.settings.currency === 'USD')
-  check('backup carries previous-year history', parsed.state.previousYear.months.length === 12)
+  check('backup version is 2', parsed.version === 2)
+  const active = parsed.model.profiles.find((p: any) => p.id === parsed.model.activeProfileId)
+  check('backup carries profiles + recurring rules + global settings', Array.isArray(parsed.model.profiles) && Array.isArray(active.data.recurringRules) && active.currency === 'USD' && parsed.model.settings.language === 'en')
+  check('backup carries previous-year history', active.data.previousYear.months.length === 12)
   const roundTrip = parseBackup(json)
   check('own backup parses', roundTrip.ok === true)
   if (roundTrip.ok) {
-    check('round trip keeps Nov totals', totalIncome(inMonth(roundTrip.state.transactions, '2026-11')) === 3550)
-    check('round trip keeps history', roundTrip.state.previousYear.months.length === 12)
+    const m = roundTrip.model
+    const a = m.profiles.find((p) => p.id === m.activeProfileId)!
+    check('round trip keeps Nov totals', totalIncome(inMonth(a.data.transactions, '2026-11')) === 3550)
+    check('round trip keeps history', a.data.previousYear.months.length === 12)
   }
   check('corrupt JSON rejected', parseBackup('{not json').ok === false)
   check('empty file rejected', parseBackup('').ok === false)
   check('wrong version rejected', parseBackup(JSON.stringify({ ...parsed, version: 99 })).ok === false)
-  check('missing state rejected', parseBackup(JSON.stringify({ version: 1 })).ok === false)
-  check('transactions not an array rejected', parseBackup(JSON.stringify({ version: 1, state: { ...parsed.state, transactions: 'x' } })).ok === false)
-  check('bad transaction row rejects whole file', parseBackup(JSON.stringify({ version: 1, state: { ...parsed.state, transactions: [{ id: 'x', name: 'bad', type: 'Expense', category: 'Food', date: '01', month: '2026-11' }] } })).ok === false)
-  check('duplicate ids rejected', parseBackup(JSON.stringify({ version: 1, state: { ...parsed.state, transactions: [parsed.state.transactions[0], parsed.state.transactions[0]] } })).ok === false)
-  // A rejected import must leave state untouched: the reducer's
-  // RESTORE_STATE only runs on a validated payload, so here we check
-  // parseBackup alone never mutates its input.
-  const before = JSON.stringify(d)
+  check('missing model rejected', parseBackup(JSON.stringify({ version: 2 })).ok === false)
+  // v1 compat: a v1 backup becomes a one-profile model.
+  const v1 = parseBackup(JSON.stringify({ version: 1, state: demoData() }))
+  check('v1 backup accepted as one-profile model', v1.ok === true && v1.model.profiles.length === 1)
+  if (v1.ok) {
+    check('v1 model keeps Nov totals', totalIncome(inMonth(v1.model.profiles[0].data.transactions, '2026-11')) === 3550)
+  }
+  const badRow = { id: 'x', name: 'bad', type: 'Expense', category: 'Food', date: '01', month: '2026-11' }
+  check('transactions not an array rejected', parseBackup(JSON.stringify({ version: 2, model: { ...parsed.model, profiles: [{ ...parsed.model.profiles[0], data: { ...active.data, transactions: 'x' } }] } })).ok === false)
+  check('bad transaction row rejects whole file', parseBackup(JSON.stringify({ version: 2, model: { ...parsed.model, profiles: [{ ...parsed.model.profiles[0], data: { ...active.data, transactions: [badRow] } }] } })).ok === false)
+  check('duplicate ids rejected', parseBackup(JSON.stringify({ version: 2, model: { ...parsed.model, profiles: [{ ...parsed.model.profiles[0], data: { ...active.data, transactions: [active.data.transactions[0], active.data.transactions[0]] } }] } })).ok === false)
+  // A rejected import must leave state untouched: parseBackup alone
+  // never mutates its input, and RESTORE_MODEL ignores bad payloads.
+  const before = JSON.stringify(model)
   parseBackup('{bad')
-  check('failed parse leaves input untouched', JSON.stringify(d) === before)
-  const restored = reducer({ ...d, transactions: [] }, { type: 'RESTORE_STATE', state: (parseBackup(json) as { ok: true; state: AppState }).state })
-  check('RESTORE_STATE replaces state', restored.transactions.length === d.transactions.length)
-  const hostile = reducer(d, { type: 'RESTORE_STATE', state: { transactions: 'nope' } as unknown as AppState })
-  check('hostile RESTORE_STATE payload ignored', hostile.transactions.length === d.transactions.length)
+  check('failed parse leaves input untouched', JSON.stringify(model) === before)
+  const emptied = modelReducer(model, { type: 'CLEAR_ALL' })
+  const restored = modelReducer(emptied, { type: 'RESTORE_MODEL', model: (parseBackup(json) as { ok: true; model: ProfilesModel }).model })
+  check('RESTORE_MODEL replaces model', restored.profiles[0].data.transactions.length === model.profiles[0].data.transactions.length)
+  const hostile = modelReducer(model, { type: 'RESTORE_MODEL', model: { profiles: 'nope' } as unknown as ProfilesModel })
+  check('hostile RESTORE_MODEL payload ignored', hostile === model)
+  const hostileState = reducer(demoData(), { type: 'RESTORE_STATE', state: { transactions: 'nope' } as unknown as AppState })
+  check('hostile RESTORE_STATE payload ignored', hostileState.transactions.length === demoData().transactions.length)
 }
 
 console.log('\n== 5. HISTORY / YoY / FORECAST ==')
@@ -278,19 +323,113 @@ console.log('\n== 7. ALL-WORLD CURRENCIES + COLOUR SCHEMES ==')
   check('backup round-trips the colour scheme', (() => {
     const st = demoData()
     st.settings.colorScheme = 'ocean'
-    const parsed = parseBackup(buildBackup(st))
-    return parsed.ok && parsed.state.settings.colorScheme === 'ocean'
+    const parsed = parseBackup(buildBackup(modelFromAppState(st)))
+    return parsed.ok && parsed.model.settings.colorScheme === 'ocean'
   })())
   check('backup with unknown scheme falls back to teal-gold', (() => {
     const st = demoData()
-    const raw = JSON.parse(buildBackup(st)) as any
-    raw.state.settings.colorScheme = 'neon'
+    const raw = JSON.parse(buildBackup(modelFromAppState(st))) as any
+    raw.model.settings.colorScheme = 'neon'
     const parsed = parseBackup(JSON.stringify(raw))
-    return parsed.ok && parsed.state.settings.colorScheme === 'teal-gold'
+    return parsed.ok && parsed.model.settings.colorScheme === 'teal-gold'
   })())
   check('new i18n keys present in all 11 languages', (() => {
     const keys = ['searchCurrencies', 'noCurrencyMatch', 'rateUnavailableUsd', 'colorScheme'] as const
     return LANGS.every((l) => keys.every((k) => !!translations[l.code]?.[k]))
+  })())
+}
+
+console.log('\n== 8. PROFILES + PRESETS ==')
+{
+  const demo = demoData()
+  // Migration: existing single-profile data becomes the default
+  // Personal profile, totals untouched.
+  const migrated = modelFromAppState(demo)
+  check('migration keeps one Personal profile', migrated.profiles.length === 1 && migrated.profiles[0].kind === 'personal' && migrated.profiles[0].preset === 'personal')
+  check('migration keeps Nov totals', totalIncome(inMonth(migrated.profiles[0].data.transactions, '2026-11')) === 3550 && totalExpenses(inMonth(migrated.profiles[0].data.transactions, '2026-11')) === 2131)
+  check('migration keeps currency + language', migrated.profiles[0].currency === 'USD' && migrated.settings.language === demo.settings.language)
+  check('demoModel matches migration', demoModel().profiles[0].data.transactions.length === demo.transactions.length)
+  // Create + switch isolation: a transaction added to profile 2 must
+  // never show up in profile 1, and switching back restores it.
+  let m = demoModel()
+  m = modelReducer(m, { type: 'CREATE_PROFILE', name: 'Family', kind: 'family', preset: 'family', currency: 'PKR' })
+  check('create profile switches to it', m.profiles.length === 2 && m.activeProfileId === m.profiles[1].id && m.profiles[1].currency === 'PKR')
+  const familyId = m.profiles[1].id
+  const before = m
+  m = modelReducer(m, { type: 'ADD_TRANSACTION', tx: tx({ id: 'fam-1', name: 'Groceries', amount: 500, category: 'Groceries' }) as any })
+  const famView = appStateFromModel(m)
+  check('family profile has only its own transaction', famView.transactions.length === 1 && famView.transactions[0].name === 'Groceries')
+  check('family view currency is PKR', famView.settings.currency === 'PKR')
+  check('adding to family does not mutate the previous model', before.profiles[1].data.transactions.length === 0)
+  m = modelReducer(m, { type: 'SWITCH_PROFILE', id: 'profile-default' })
+  const backView = appStateFromModel(m)
+  check('switching back restores Personal untouched', totalIncome(inMonth(backView.transactions, '2026-11')) === 3550 && backView.settings.currency === 'USD' && !backView.transactions.some((t) => t.id === 'fam-1'))
+  // Switching to an unknown id is a no-op.
+  check('switch to unknown id ignored', modelReducer(m, { type: 'SWITCH_PROFILE', id: 'nope' }) === m)
+  // Rename (blank name ignored) and delete.
+  m = modelReducer(m, { type: 'RENAME_PROFILE', id: familyId, name: '  ' })
+  check('blank rename ignored', m.profiles.find((p) => p.id === familyId)?.name === 'Family')
+  m = modelReducer(m, { type: 'RENAME_PROFILE', id: familyId, name: 'Our Family' })
+  check('rename works', m.profiles.find((p) => p.id === familyId)?.name === 'Our Family')
+  // Delete the active profile: active falls back to the first one.
+  m = modelReducer(m, { type: 'SWITCH_PROFILE', id: familyId })
+  m = modelReducer(m, { type: 'DELETE_PROFILE', id: familyId })
+  check('delete removes only that profile', m.profiles.length === 1 && m.profiles[0].id === 'profile-default' && m.activeProfileId === 'profile-default')
+  check('deleted profile data is gone', !m.profiles.some((p) => p.id === familyId))
+  // The last profile can never be deleted.
+  check('cannot delete the last profile', modelReducer(m, { type: 'DELETE_PROFILE', id: 'profile-default' }) === m)
+  check('delete unknown id ignored', modelReducer(m, { type: 'DELETE_PROFILE', id: 'nope' }) === m)
+  // RESET_DEMO re-seeds the active profile's own preset; the default
+  // profile restores the demo data (with transactions).
+  let m2 = modelReducer(demoModel(), { type: 'CREATE_PROFILE', name: 'Wed', kind: 'family', preset: 'wedding', currency: 'USD' })
+  m2 = modelReducer(m2, { type: 'ADD_TRANSACTION', tx: tx({ id: 'w-1', name: 'Deposit', amount: 100, category: 'Venue' }) as any })
+  m2 = modelReducer(m2, { type: 'RESET_DEMO' })
+  check('RESET_DEMO re-seeds wedding preset (no transactions)', appStateFromModel(m2).transactions.length === 0 && appStateFromModel(m2).budgets.some((b) => b.name === 'Venue' && b.amount === 8300))
+  m2 = modelReducer(m2, { type: 'SWITCH_PROFILE', id: 'profile-default' })
+  m2 = modelReducer(m2, { type: 'RESET_DEMO' })
+  check('RESET_DEMO restores default demo data', totalIncome(inMonth(appStateFromModel(m2).transactions, '2026-11')) === 3550)
+  // Corrupt profile data falls back safely, never crashes.
+  check('sanitizeModel null on garbage', sanitizeModel(null) === null && sanitizeModel({ profiles: [] }) === null && sanitizeModel('x') === null)
+  const corrupt = sanitizeModel({ profiles: [{ id: 'c1', name: 'Broken', data: 'not-an-object' }], activeProfileId: 'c1', settings: {} })
+  check('corrupt profile data falls back to a seed', corrupt !== null && corrupt!.profiles[0].data.transactions.length === 0 && corrupt!.activeProfileId === 'c1')
+  const dupes = sanitizeModel({ profiles: [{ id: 'd', name: 'A' }, { id: 'd', name: 'B' }], activeProfileId: 'd', settings: {} })
+  check('duplicate profile ids deduped', dupes !== null && dupes!.profiles.length === 1)
+  const badActive = sanitizeModel({ profiles: [{ id: 'a', name: 'A' }], activeProfileId: 'missing', settings: {} })
+  check('unknown active id falls back to first profile', badActive !== null && badActive!.activeProfileId === 'a')
+  const badKind = createProfile('X', 'wedding', 'USD', 'nonsense' as any)
+  check('createProfile with bad kind falls back to preset kind', badKind.kind === 'family')
+  // Presets: all seven seed structure, no transactions.
+  check('7 presets listed', PRESETS.length === 7, `got ${PRESETS.length}`)
+  for (const p of PRESETS) {
+    const seeded = seedPreset(p.id, profileDataFromState(demo))
+    check(`preset ${p.id} seeds no transactions`, seeded.transactions.length === 0)
+    check(`preset ${p.id} has a kind + labels`, !!p.kind && !!p.labelKey && !!p.descKey)
+  }
+  const wedding = seedPreset('wedding', profileDataFromState(demo))
+  const weddingTotal = wedding.budgets.reduce((s, b) => s + b.amount, 0)
+  check('wedding preset budgets sum to 30750', weddingTotal === 30750, `got ${weddingTotal}`)
+  check('wedding preset has wedding goal 30750', wedding.goals.some((g) => g.name === 'Wedding fund' && g.target === 30750))
+  const yearly = seedPreset('yearly-saving', profileDataFromState(demo))
+  check('yearly-saving preset has 52-week fund 1378', yearly.goals.some((g) => g.target === 1378))
+  const blank = seedPreset('blank', profileDataFromState(demo))
+  check('blank preset is empty', blank.budgets.length === 0 && blank.bills.length === 0 && blank.goals.length === 0 && blank.subscriptions.length === 0)
+  const personal = seedPreset('personal', profileDataFromState(demo))
+  check('personal preset mirrors demo structure', personal.budgets.length === demo.budgets.length && personal.bills.length === demo.bills.length && personal.goals.length === demo.goals.length)
+  check('isPresetId rejects garbage', isPresetId('nonsense') === false && isPresetId('wedding') === true)
+  check('presetKind maps wedding -> family', presetKind('wedding') === 'family' && presetKind('organization') === 'organization' && presetKind('blank') === 'custom')
+  // i18n: the 33 profile/preset keys exist in all 11 languages.
+  const profileKeys = ['profiles', 'profileName', 'newProfile', 'createProfile', 'switchProfile', 'renameProfile', 'deleteProfile', 'confirmDeleteProfile', 'cannotDeleteLastProfile', 'profileKind', 'kindPersonal', 'kindFamily', 'kindOrganization', 'kindCustom', 'preset', 'choosePreset', 'presetPersonal', 'presetFamily', 'presetOrganization', 'presetWedding', 'presetYearlySaving', 'presetGoalSaving', 'presetBlank', 'presetPersonalDesc', 'presetFamilyDesc', 'presetOrganizationDesc', 'presetWeddingDesc', 'presetYearlySavingDesc', 'presetGoalSavingDesc', 'presetBlankDesc', 'activeProfile', 'enterProfileName', 'currencyPerProfile'] as const
+  let missing = 0
+  for (const l of LANGS) {
+    for (const k of profileKeys) {
+      if (!translations[l.code]?.[k]) { missing++; console.log(`  FAIL  missing ${l.code}.${k}`) }
+    }
+  }
+  check('all profile keys present in all 11 languages', missing === 0, `${missing} missing`)
+  check('model survives backup round-trip with 2 profiles', (() => {
+    const mm = modelReducer(demoModel(), { type: 'CREATE_PROFILE', name: 'Biz', kind: 'organization', preset: 'organization', currency: 'EUR' })
+    const parsed = parseBackup(buildBackup(mm))
+    return parsed.ok && parsed.model.profiles.length === 2 && parsed.model.profiles[1].currency === 'EUR' && parsed.model.activeProfileId === mm.activeProfileId
   })())
 }
 

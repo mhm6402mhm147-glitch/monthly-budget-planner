@@ -165,6 +165,18 @@ body {
 .topbar h1 { font-size: 1.25rem; margin: 0; }
 .topbar .tagline { font-size: 0.85rem; opacity: 0.85; margin: 0; }
 .topbar .spacer { flex: 1; }
+.profile-chip {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.profile-chip:hover { background: rgba(255, 255, 255, 0.24); }
 
 .dropdown { position: relative; }
 .dropdown > button {

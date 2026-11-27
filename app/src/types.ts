@@ -150,6 +150,66 @@ export interface Settings {
   colorScheme: ColorScheme
 }
 
+/** Profile kinds: what the profile's books are for. */
+export type ProfileKind = 'personal' | 'family' | 'organization' | 'custom'
+
+/** One-tap starter presets offered when a profile is created. */
+export type PresetId =
+  | 'personal'
+  | 'family'
+  | 'organization'
+  | 'wedding'
+  | 'yearly-saving'
+  | 'goal-saving'
+  | 'blank'
+
+/** One profile's books: everything in AppState except settings.
+ *  Language / bill-alert window / colour scheme are global (app-level);
+ *  currency is per profile (a family in PKR and a business in USD must
+ *  not fight each other). */
+export interface ProfileData {
+  month: string
+  transactions: Transaction[]
+  recurringRules: RecurringRule[]
+  previousYear: PreviousYear
+  budgets: CategoryBudget[]
+  bills: Bill[]
+  subscriptions: Subscription[]
+  debts: Debt[]
+  goals: Goal[]
+  assets: Asset[]
+  meals: Meal[]
+  groceries: GroceryItem[]
+  challengeWeeks: ChallengeWeek[]
+}
+
+export interface Profile {
+  id: string
+  name: string
+  kind: ProfileKind
+  /** Which preset seeded this profile ('personal' for the migrated
+   *  default profile). Used by Reset to re-seed the right structure. */
+  preset: PresetId
+  currency: CurrencyCode
+  createdAt: string // ISO date
+  data: ProfileData
+}
+
+/** App-level settings: shared by every profile. */
+export interface GlobalSettings {
+  language: Language
+  billAlertDays: number
+  colorScheme: ColorScheme
+}
+
+/** The whole multi-profile store: all profiles, which one is active,
+ *  and the shared settings. Persisted under PROFILES_KEY. */
+export interface ProfilesModel {
+  profiles: Profile[]
+  activeProfileId: string
+  settings: GlobalSettings
+}
+
 /** One month of totals-only history (previous year): no individual
  *  transactions are kept for last year, just the two totals. */
 export interface MonthTotals {

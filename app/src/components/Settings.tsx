@@ -4,19 +4,39 @@ import { useRates } from '../state/rates'
 import { LANGS, RTL_LANGS, t } from '../i18n/translations'
 import { CURRENCIES, hasRate } from '../data/currencies'
 import { COLOR_SCHEMES } from '../data/colorSchemes'
+import { PRESETS, presetKind } from '../data/presets'
 import { formatMoney } from '../utils/format'
 import { downloadCsv } from '../utils/exportCsv'
 import { downloadBackup, parseBackup } from '../utils/backup'
 import { inMonth, netAmount, totalIncome } from '../utils/calculations'
-import type { Language } from '../types'
+import type { Language, PresetId, ProfileKind } from '../types'
+import type { CurrencyCode } from '../data/currencies'
+
+const KINDS: ProfileKind[] = ['personal', 'family', 'organization', 'custom']
+
+function kindLabelKey(kind: ProfileKind): 'kindPersonal' | 'kindFamily' | 'kindOrganization' | 'kindCustom' {
+  return kind === 'personal'
+    ? 'kindPersonal'
+    : kind === 'family'
+      ? 'kindFamily'
+      : kind === 'organization'
+        ? 'kindOrganization'
+        : 'kindCustom'
+}
 
 export default function Settings() {
-  const { state, dispatch } = useStore()
+  const { state, dispatch, model, profiles, activeProfileId } = useStore()
   const lang = state.settings.language
   const rates = useRates()
   const [backupMsg, setBackupMsg] = useState('')
   const [backupIsError, setBackupIsError] = useState(false)
   const [currencyQuery, setCurrencyQuery] = useState('')
+  const [newName, setNewName] = useState('')
+  const [newKind, setNewKind] = useState<ProfileKind>('personal')
+  const [newPreset, setNewPreset] = useState<PresetId>('personal')
+  const [newCurrency, setNewCurrency] = useState(state.settings.currency)
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [renameValue, setRenameValue] = useState('')
   const fileRef = useRef<HTMLInputElement | null>(null)
   // With two years of history, the totals here are for the budget
   // month — the all-time sum would mix 24 months together.
@@ -33,6 +53,25 @@ export default function Settings() {
     dispatch({ type: 'SET_LANGUAGE', language: code })
     document.documentElement.lang = code
     document.documentElement.dir = RTL_LANGS.has(code) ? 'rtl' : 'ltr'
+  }
+
+  function onPickPreset(preset: PresetId) {
+    // A preset implies its kind; the kind stays editable afterwards.
+    setNewPreset(preset)
+    setNewKind(presetKind(preset))
+  }
+
+  function onCreateProfile() {
+    const name = newName.trim()
+    if (!name) return
+    dispatch({
+      type: 'CREATE_PROFILE',
+      name,
+      kind: newKind,
+      preset: newPreset,
+      currency: newCurrency,
+    })
+    setNewName('')
   }
 
   async function onImportFile(file: File | undefined) {
@@ -53,7 +92,7 @@ export default function Settings() {
       setBackupMsg(`${t(lang, 'backupInvalid')} (${result.error})`)
       return
     }
-    dispatch({ type: 'RESTORE_STATE', state: result.state })
+    dispatch({ type: 'RESTORE_MODEL', model: result.model })
     setBackupIsError(false)
     setBackupMsg(t(lang, 'backupImported'))
   }
@@ -61,6 +100,125 @@ export default function Settings() {
   return (
     <div>
       <h2 className="page-title">{t(lang, 'settings')}</h2>
+      <div className="card">
+        <h3>{t(lang, 'profiles')}</h3>
+        <p className="muted">
+          {t(lang, 'activeProfile')}: <strong>{profiles.find((p) => p.id === activeProfileId)?.name ?? ''}</strong>
+        </p>
+        <ul className="plain-list">
+          {profiles.map((p) => (
+            <li key={p.id} className="row between">
+              <span>
+                <strong>{p.name}</strong>
+                {' · '}
+                {t(lang, kindLabelKey(p.kind))}
+                {' · '}
+                {p.currency}
+                {p.id === activeProfileId && ` · ${t(lang, 'activeProfile')}`}
+              </span>
+              <span className="row">
+                {p.id !== activeProfileId && (
+                  <button onClick={() => dispatch({ type: 'SWITCH_PROFILE', id: p.id })}>
+                    {t(lang, 'switchProfile')}
+                  </button>
+                )}
+                {renamingId === p.id ? (
+                  <>
+                    <input
+                      type="text"
+                      value={renameValue}
+                      onChange={(e) => setRenameValue(e.target.value)}
+                      placeholder={t(lang, 'profileName')}
+                      aria-label={t(lang, 'profileName')}
+                      style={{ width: 140 }}
+                    />
+                    <button
+                      className="primary"
+                      onClick={() => {
+                        const name = renameValue.trim()
+                        if (name) dispatch({ type: 'RENAME_PROFILE', id: p.id, name })
+                        setRenamingId(null)
+                      }}
+                    >
+                      ✓
+                    </button>
+                    <button onClick={() => setRenamingId(null)}>✕</button>
+                  </>
+                ) : (
+                  <button
+                    onClick={() => {
+                      setRenamingId(p.id)
+                      setRenameValue(p.name)
+                    }}
+                  >
+                    {t(lang, 'renameProfile')}
+                  </button>
+                )}
+                <button
+                  className="danger"
+                  disabled={profiles.length <= 1}
+                  title={profiles.length <= 1 ? t(lang, 'cannotDeleteLastProfile') : undefined}
+                  onClick={() => {
+                    if (window.confirm(t(lang, 'confirmDeleteProfile'))) {
+                      dispatch({ type: 'DELETE_PROFILE', id: p.id })
+                    }
+                  }}
+                >
+                  {t(lang, 'deleteProfile')}
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+        {profiles.length <= 1 && <p className="muted">{t(lang, 'cannotDeleteLastProfile')}</p>}
+        <h4>{t(lang, 'newProfile')}</h4>
+        <div className="row full">
+          <input
+            type="text"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder={t(lang, 'enterProfileName')}
+            aria-label={t(lang, 'profileName')}
+            style={{ flex: 1 }}
+          />
+        </div>
+        <div className="row full">
+          <label>
+            {t(lang, 'profileKind')}{' '}
+            <select value={newKind} onChange={(e) => setNewKind(e.target.value as ProfileKind)}>
+              {KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {t(lang, kindLabelKey(k))}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t(lang, 'preset')}{' '}
+            <select value={newPreset} onChange={(e) => onPickPreset(e.target.value as PresetId)}>
+              {PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {t(lang, p.labelKey)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t(lang, 'displayCurrency')}{' '}
+            <select value={newCurrency} onChange={(e) => setNewCurrency(e.target.value as CurrencyCode)}>
+              {CURRENCIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code} — {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <p className="muted">{t(lang, PRESETS.find((p) => p.id === newPreset)?.descKey ?? 'presetPersonalDesc')}</p>
+        <button className="primary" disabled={!newName.trim()} onClick={onCreateProfile}>
+          + {t(lang, 'createProfile')}
+        </button>
+      </div>
       <div className="card">
         <h3>{t(lang, 'language')}</h3>
         <div className="lang-grid">
@@ -111,6 +269,7 @@ export default function Settings() {
         {!hasRate(state.settings.currency) && (
           <p className="muted">⚠ {t(lang, 'rateUnavailableUsd')}</p>
         )}
+        <p className="muted">{t(lang, 'currencyPerProfile')}</p>
         <p className="muted">
           {t(lang, 'net')}: {formatMoney(netAmount(monthTx), state.settings.currency)} · {t(lang, 'income')}: {formatMoney(totalIncome(monthTx), state.settings.currency)}
           <br />
@@ -203,7 +362,7 @@ export default function Settings() {
           <button
             className="primary"
             onClick={() => {
-              downloadBackup(state)
+              downloadBackup(model)
               setBackupIsError(false)
               setBackupMsg(t(lang, 'backupExported'))
             }}

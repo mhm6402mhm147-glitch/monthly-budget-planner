@@ -1,4 +1,4 @@
-import type { AppState, Language, Transaction } from '../types'
+import type { AppState, Language, ProfilesModel, Transaction } from '../types'
 import { isSupportedCurrency } from '../data/currencies'
 import { isColorScheme } from '../data/colorSchemes'
 import { LANGS } from '../i18n/translations'
@@ -7,31 +7,33 @@ import {
   isValidMonth, sanitizeAmount, sanitizeDay, safeInt, safeNonNegative,
   safeNumber, safeString,
 } from './validation'
+import { modelFromAppState, sanitizeModel } from '../state/profiles'
 
-export const BACKUP_VERSION = 1
+export const BACKUP_VERSION = 2
 
 export interface BackupFile {
   app: 'monthly-budget-planner'
   version: typeof BACKUP_VERSION
   exportedAt: string
-  state: AppState
+  /** The whole multi-profile store (all profiles + active id +
+   *  global settings), so a restore never loses a profile. */
+  model: ProfilesModel
 }
 
-/** Serialise the full app state (transactions, recurring rules,
- *  settings, currency, everything) as a versioned JSON backup. */
-export function buildBackup(state: AppState): string {
+/** Serialise the full multi-profile store as a versioned JSON backup. */
+export function buildBackup(model: ProfilesModel): string {
   const file: BackupFile = {
     app: 'monthly-budget-planner',
     version: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
-    state,
+    model,
   }
   return JSON.stringify(file, null, 2)
 }
 
-export function downloadBackup(state: AppState): void {
+export function downloadBackup(model: ProfilesModel): void {
   const date = new Date().toISOString().slice(0, 10)
-  const blob = new Blob([buildBackup(state)], { type: 'application/json;charset=utf-8' })
+  const blob = new Blob([buildBackup(model)], { type: 'application/json;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -81,40 +83,22 @@ function sanitizeBackupTransaction(raw: unknown, month: string): Transaction | n
 }
 
 export type BackupResult =
-  | { ok: true; state: AppState }
+  | { ok: true; model: ProfilesModel }
   | { ok: false; error: string }
 
-/**
- * Validate a backup file. Strict by design: anything unparseable, the
- * wrong shape, the wrong version, or a single invalid transaction row
- * rejects the WHOLE file, and the caller must leave current data
- * untouched. A backup the app itself exported always passes.
- */
-export function parseBackup(text: string): BackupResult {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text)
-  } catch {
-    return { ok: false, error: 'not valid JSON' }
-  }
-  if (!isObject(parsed)) return { ok: false, error: 'top level is not an object' }
-  if (parsed.version !== BACKUP_VERSION) {
-    return { ok: false, error: `unsupported backup version: ${String(parsed.version)}` }
-  }
-  const raw = parsed.state
-  if (!isObject(raw)) return { ok: false, error: 'missing state object' }
+/** Validate a version-1 backup's single-profile state with the same
+ *  strict rules as before (a bad transaction row rejects the file). */
+function parseV1State(raw: unknown): AppState | null {
+  if (!isObject(raw)) return null
   const month = isValidMonth(raw.month) ? (raw.month as string) : '2026-11'
-  if (!Array.isArray(raw.transactions)) return { ok: false, error: 'transactions is not an array' }
+  if (!Array.isArray(raw.transactions)) return null
   const transactions: Transaction[] = []
   for (const row of raw.transactions) {
     const tx = sanitizeBackupTransaction(row, month)
-    if (!tx) return { ok: false, error: 'a transaction row is invalid' }
-    if (!tx.id) return { ok: false, error: 'a transaction is missing its id' }
+    if (!tx || !tx.id) return null
     transactions.push(tx)
   }
-  if (new Set(transactions.map((t) => t.id)).size !== transactions.length) {
-    return { ok: false, error: 'duplicate transaction ids' }
-  }
+  if (new Set(transactions.map((t) => t.id)).size !== transactions.length) return null
   const list = (key: string): unknown[] => {
     if (raw[key] === undefined) return []
     if (!Array.isArray(raw[key])) throw new Error(`${key} is not an array`)
@@ -124,12 +108,7 @@ export function parseBackup(text: string): BackupResult {
     const recurringRules = list('recurringRules')
       .map((r) => sanitizeRecurringRule(r))
       .filter((r): r is NonNullable<typeof r> => r !== null)
-    // A rule that fails sanitisation is dropped (same as loadInitial);
-    // transactions are the strict part — a bad transaction rejects all.
     const settingsRaw = isObject(raw.settings) ? raw.settings : {}
-    // Previous-year totals-only history: validate each month; an old
-    // backup without it, or one with no usable months, keeps an empty
-    // history rather than failing the whole restore.
     const pyRaw = isObject(raw.previousYear) ? raw.previousYear : null
     const prevMonths = pyRaw && Array.isArray(pyRaw.months)
       ? (pyRaw.months as unknown[])
@@ -150,7 +129,7 @@ export function parseBackup(text: string): BackupResult {
           : 2025,
       months: prevMonths,
     }
-    const state: AppState = {
+    return {
       month,
       transactions,
       recurringRules,
@@ -203,8 +182,58 @@ export function parseBackup(text: string): BackupResult {
         colorScheme: isColorScheme(settingsRaw.colorScheme) ? settingsRaw.colorScheme : 'teal-gold',
       },
     }
-    return { ok: true, state }
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : 'invalid backup shape' }
+    return null
   }
+}
+
+/**
+ * Validate a backup file. Strict by design: anything unparseable, the
+ * wrong shape, the wrong version, or a single invalid transaction row
+ * rejects the WHOLE file, and the caller must leave current data
+ * untouched. A backup the app itself exported always passes.
+ * Version 1 backups (single profile, pre-profiles) are accepted and
+ * become a one-profile model, so old backups stay restorable.
+ */
+export function parseBackup(text: string): BackupResult {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return { ok: false, error: 'not valid JSON' }
+  }
+  if (!isObject(parsed)) return { ok: false, error: 'top level is not an object' }
+  if (parsed.version === BACKUP_VERSION) {
+    if (!isObject(parsed.model)) return { ok: false, error: 'missing model object' }
+    const model = sanitizeModel(parsed.model)
+    if (!model) return { ok: false, error: 'backup model is not valid' }
+    // Strict import (same contract as v1): a backup that loses
+    // transaction rows on sanitise, or carries duplicate ids, is
+    // rejected whole. LocalStorage sanitising still drops bad rows
+    // one by one — that path is for corrupt local data, not imports.
+    const rawProfiles = Array.isArray((parsed.model as { profiles?: unknown }).profiles)
+      ? ((parsed.model as { profiles: unknown[] }).profiles as { data?: { transactions?: unknown[] } }[])
+      : []
+    for (let i = 0; i < rawProfiles.length && i < model.profiles.length; i++) {
+      const rawTx = rawProfiles[i]?.data?.transactions
+      const cleanTx = model.profiles[i].data.transactions
+      if (rawTx !== undefined && !Array.isArray(rawTx)) {
+        return { ok: false, error: 'transactions not an array in backup' }
+      }
+      if (Array.isArray(rawTx) && rawTx.length !== cleanTx.length) {
+        return { ok: false, error: 'invalid transaction in backup' }
+      }
+      const ids = cleanTx.map((t) => t.id)
+      if (new Set(ids).size !== ids.length) {
+        return { ok: false, error: 'duplicate transaction id in backup' }
+      }
+    }
+    return { ok: true, model }
+  }
+  if (parsed.version === 1) {
+    const state = parseV1State(parsed.state)
+    if (!state) return { ok: false, error: 'backup state is not valid' }
+    return { ok: true, model: modelFromAppState(state) }
+  }
+  return { ok: false, error: `unsupported backup version: ${String(parsed.version)}` }
 }
