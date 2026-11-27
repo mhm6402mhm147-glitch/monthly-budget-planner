@@ -1,0 +1,81 @@
+name: Build Windows executables
+
+on:
+  workflow_dispatch:
+    inputs:
+      python_ref:
+        description: Branch or ref containing the Python native app
+        type: string
+        default: python-native
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'src-tauri/**'
+      - 'scripts/packaging/**'
+      - '.github/workflows/build-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  tauri:
+    runs-on: windows-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Set up Rust
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup default stable
+      - name: Install web and desktop CLI dependencies
+        shell: bash
+        run: bash scripts/packaging/install-web.sh
+      - name: Verify Vite production build
+        working-directory: app
+        run: npm run build
+      - name: Build Tauri NSIS and MSI installers
+        run: node scripts/packaging/tauri.mjs
+      - name: Upload Windows installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: monthly-budget-planner-tauri-windows
+          path: |
+            .packaging/artifacts/tauri-windows/*.exe
+            .packaging/artifacts/tauri-windows/*.msi
+          if-no-files-found: error
+          include-hidden-files: true
+
+  python-native:
+    runs-on: windows-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check out Python branch separately
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.python_ref || 'python-native' }}
+          path: python-checkout
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build Flet Windows portable executable
+        shell: pwsh
+        run: ./scripts/packaging/python-windows.ps1 -Source python-checkout -Output .packaging/artifacts/python-windows
+      - name: Upload Flet executable and companion files
+        uses: actions/upload-artifact@v4
+        with:
+          name: monthly-budget-planner-python-windows
+          path: ${{ env.GITHUB_FLET_RUNTIME }}
+          if-no-files-found: error
+          include-hidden-files: true

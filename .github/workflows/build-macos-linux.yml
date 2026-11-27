@@ -1,0 +1,67 @@
+name: Build macOS and Linux executables
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'src-tauri/**'
+      - 'scripts/packaging/**'
+      - '.github/workflows/build-macos-linux.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  tauri:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            platform: macos
+          - runner: ubuntu-latest
+            platform: linux
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Install web and desktop CLI dependencies
+        run: bash scripts/packaging/install-web.sh
+      - name: Detect Tauri CLI major
+        id: tauri-version
+        shell: bash
+        run: echo "major=$(node scripts/packaging/tauri-major.mjs)" >> "$GITHUB_OUTPUT"
+      - name: Install Linux desktop build dependencies
+        if: runner.os == 'Linux' && steps.tauri-version.outputs.major == '2'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends             build-essential libgtk-3-dev libwebkit2gtk-4.1-dev             libayatana-appindicator3-dev librsvg2-dev libssl-dev             patchelf file xdg-utils
+      - name: Verify Vite production build
+        working-directory: app
+        run: npm run build
+      - name: Package legacy Tauri v1 on Linux
+        if: runner.os == 'Linux' && steps.tauri-version.outputs.major == '1'
+        run: bash scripts/packaging/tauri-linux-v1.sh
+      - name: Package Tauri application
+        if: runner.os != 'Linux' || steps.tauri-version.outputs.major != '1'
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: node scripts/packaging/tauri.mjs
+      - name: Upload platform bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: monthly-budget-planner-tauri-${{ matrix.platform }}
+          path: .packaging/artifacts/tauri-${{ matrix.platform }}/*
+          if-no-files-found: error
+          include-hidden-files: true
