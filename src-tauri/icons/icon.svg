@@ -1,9 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="48" fill="#0F4C5C"/>
-  <rect x="28" y="28" width="456" height="456" rx="40" fill="none" stroke="#E9C46A" stroke-width="10"/>
-  <rect x="132" y="330" width="48" height="100" fill="#E9C46A"/>
-  <rect x="218" y="270" width="48" height="160" fill="#E9C46A"/>
-  <rect x="304" y="205" width="48" height="225" fill="#E9C46A"/>
-  <text x="256" y="235" font-family="DejaVu Sans, sans-serif" font-size="190" font-weight="bold" fill="#FFFFFF" text-anchor="middle">$</text>
-  <text x="256" y="478" font-family="DejaVu Sans, sans-serif" font-size="58" font-weight="bold" letter-spacing="6" fill="#E9C46A" text-anchor="middle">BUDGET</text>
+  <rect width="512" height="512" rx="96" fill="#0F4C5C"/>
+  <circle cx="256" cy="216" r="128" fill="none" stroke="#E9C46A" stroke-width="52"/>
+  <circle cx="256" cy="216" r="128" fill="none" stroke="#FFFFFF" stroke-width="52" stroke-dasharray="201 604" stroke-dashoffset="100" stroke-linecap="butt"/>
+  <circle cx="256" cy="216" r="70" fill="#0F4C5C"/>
+  <text x="256" y="244" font-family="DejaVu Sans, sans-serif" font-size="84" font-weight="bold" fill="#FFFFFF" text-anchor="middle">$</text>
+  <text x="256" y="448" font-family="DejaVu Sans, sans-serif" font-size="52" font-weight="bold" letter-spacing="8" fill="#E9C46A" text-anchor="middle">BUDGET</text>
 </svg>
