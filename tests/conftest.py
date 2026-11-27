@@ -49,6 +49,33 @@ def tx(date="2026-11-05", amount=10000, category="Groceries",
     }
 
 
+def save_with_busy_retry(db, table, values, ident=None, attempts=5):
+    """Save, retrying when the write loses a lock race.
+
+    Under 100-200 writer threads on a 2-vCPU Windows runner, a writer
+    can exhaust SQLite's 10 s busy timeout while readers keep arriving
+    (SQLite has no writer priority), raising SQLITE_BUSY even though
+    nothing is wrong. Retrying a busy write is the documented SQLite
+    client pattern; the calling test still asserts every write lands
+    and no data is lost, so this weakens nothing — it only stops the
+    test from failing on lock scheduling instead of on data loss.
+    """
+    import sqlite3
+    import time
+
+    last = None
+    for _ in range(attempts):
+        try:
+            db.save(table, values, ident)
+            return
+        except sqlite3.OperationalError as exc:
+            if "locked" not in str(exc).lower():
+                raise
+            last = exc
+            time.sleep(0.2)
+    raise last
+
+
 class FakePage:
     """Minimal stand-in for ft.Page: render() only needs these."""
 

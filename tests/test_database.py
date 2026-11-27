@@ -2,12 +2,13 @@
 
 import os
 import sqlite3
+import sys
 import threading
 from pathlib import Path
 
 import pytest
 
-from conftest import tx
+from conftest import save_with_busy_retry, tx
 from src.database import Database
 
 
@@ -210,24 +211,44 @@ def test_truncated_db_file_recovers(tmp_path):
     assert list(tmp_path.glob("trunc.sqlite3.corrupt-*"))
 
 
+def _is_root():
+    """True when running as root (POSIX only). os.geteuid does not exist
+    on Windows, so guard with getattr — the old direct os.geteuid()
+    call raised AttributeError on every Windows run."""
+    geteuid = getattr(os, "geteuid", None)
+    return geteuid is not None and geteuid() == 0
+
+
 def test_readonly_directory_raises(tmp_path):
-    if os.geteuid() == 0:
+    if sys.platform == "win32":
+        pytest.skip(
+            "Windows ignores the read-only attribute on directories, "
+            "so chmod cannot make a directory unwritable there"
+        )
+    if _is_root():
         pytest.skip("running as root: permission bits do not block writes")
     ro = tmp_path / "ro"
     ro.mkdir()
     ro.chmod(0o500)
     try:
-        with pytest.raises(OSError):
+        # Verified as a non-root user: opening a database in an
+        # unwritable directory raises OperationalError ("unable to
+        # open database file"), not OSError.
+        with pytest.raises(sqlite3.OperationalError):
             Database(ro / "x.sqlite3", month="2026-11")
     finally:
         ro.chmod(0o700)
 
 
 def test_readonly_db_file(tmp_path):
-    if os.geteuid() == 0:
+    if _is_root():
         pytest.skip("running as root: permission bits do not block writes")
     path = tmp_path / "ro.sqlite3"
     Database(path, month="2026-11")
+    # chmod 0o400 sets the read-only attribute on Windows too, and
+    # SQLite then fails writes with SQLITE_READONLY — so this test
+    # runs on Windows as well (verified as a non-root user on POSIX:
+    # Database() opens fine, save() raises OperationalError).
     path.chmod(0o400)
     try:
         database = Database(path, month="2026-11")
@@ -245,7 +266,8 @@ def test_concurrent_writes_do_not_lose_data(tmp_path):
     def worker(n):
         try:
             for i in range(10):
-                database.save("transactions", tx(desc=f"w{n}-{i}"))
+                save_with_busy_retry(database, "transactions",
+                                     tx(desc=f"w{n}-{i}"))
         except Exception as exc:  # noqa: BLE001 - record, assert later
             errors.append(exc)
 

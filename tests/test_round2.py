@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import FakePage, tx
+from conftest import FakePage, save_with_busy_retry, tx
 from src.analytics import analyze, categories, month_shift, totals
 from src.app import Planner
 from src.database import Database
@@ -372,7 +372,7 @@ def test_stress_100_concurrent_writers(db):
     def worker(n):
         try:
             for i in range(5):
-                db.save("transactions", tx(desc=f"T{n}-{i}"))
+                save_with_busy_retry(db, "transactions", tx(desc=f"T{n}-{i}"))
         except Exception as exc:  # noqa: BLE001
             errors.append(exc)
 

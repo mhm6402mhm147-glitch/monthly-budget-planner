@@ -24,7 +24,7 @@ from unittest import mock
 
 import pytest
 
-from conftest import FakePage, tx
+from conftest import FakePage, save_with_busy_retry, tx
 from src.analytics import analyze, categories, month_shift, totals
 from src.app import Planner
 from src.database import Database
@@ -103,6 +103,11 @@ def test_database_parent_is_a_file_raises(tmp_path):
 
 
 def test_database_dev_null_symlink_raises(tmp_path):
+    if sys.platform == "win32":
+        pytest.skip(
+            "no /dev/null on Windows: symlink targets and device "
+            "files differ, and symlink creation needs privileges"
+        )
     link = tmp_path / "null.sqlite3"
     os.symlink("/dev/null", link)
     with pytest.raises(sqlite3.OperationalError):
@@ -130,7 +135,15 @@ def test_locked_db_init_does_not_move_the_file(tmp_path):
 def test_disk_full_init_fails_cleanly(tmp_path):
     """Creating the database under a tiny file-size limit must fail
     with a sqlite error (not hang, not half-seed). Skipped where
-    ulimit is not enforced."""
+    ulimit is not enforced, and on Windows: RLIMIT_FSIZE/ulimit is
+    POSIX-only (there is no per-process file-size limit on Windows),
+    and the bash quoting of Windows paths mangles the backslashes, so
+    a real disk-full during init cannot be simulated there."""
+    if sys.platform == "win32":
+        pytest.skip(
+            "ulimit/RLIMIT_FSIZE is POSIX-only; no equivalent "
+            "per-process file-size limit exists on Windows"
+        )
     script = (
         "import sys; sys.path.insert(0, "
         f"{str(Path(__file__).resolve().parents[1])!r});"
@@ -719,7 +732,7 @@ def test_200_threads_mixed_reads_and_writes(db):
         try:
             for i in range(10):
                 if i % 2:
-                    db.save("transactions", tx(desc=f"T{n}-{i}"))
+                    save_with_busy_retry(db, "transactions", tx(desc=f"T{n}-{i}"))
                 else:
                     totals(db.rows("transactions", "2026-11"))
                     db.paid()

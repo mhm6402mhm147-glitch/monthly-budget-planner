@@ -415,21 +415,33 @@ class Database:
     @contextmanager
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
-        db.row_factory = sqlite3.Row
-        db.execute("PRAGMA foreign_keys = ON")
-        # A database file deleted mid-run (or a fresh file with no
-        # tables) would otherwise make every query fail with "no such
-        # table": recreate the schema instead of crashing.
-        row = db.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' "
-            "AND name = 'transactions'"
-        ).fetchone()
-        if row is None:
-            db.executescript(SCHEMA)
         try:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys = ON")
+            # A database file deleted mid-run (or a fresh file with no
+            # tables) would otherwise make every query fail with "no such
+            # table": recreate the schema instead of crashing.
+            row = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' "
+                "AND name = 'transactions'"
+            ).fetchone()
+            if row is None:
+                db.executescript(SCHEMA)
             with db:
                 yield db
         finally:
+            # The whole setup runs inside try/finally on purpose: the
+            # sqlite_master check above raises DatabaseError for a
+            # corrupt file BEFORE the first yield, and without this the
+            # connection was never closed — it stayed open (held alive
+            # by the exception's traceback) while __init__ tried to
+            # back the corrupt file up with os.replace(). On POSIX a
+            # rename works with open handles, so recovery succeeded
+            # there; on Windows os.replace fails on an in-use file, the
+            # backup silently returned None, and the app re-initialised
+            # the same corrupt file and crashed on startup forever.
+            # Closing here makes corrupt-database recovery work on
+            # Windows too (R3-3 follow-up, Windows run 2).
             db.close()
 
     def setting(self, key, default=None):
