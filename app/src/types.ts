@@ -142,12 +142,15 @@ export type Language =
 
 import type { CurrencyCode } from './data/currencies'
 import type { ColorScheme } from './data/colorSchemes'
+import type { FontChoice } from './data/fonts'
 
 export interface Settings {
   language: Language
   billAlertDays: number
   currency: CurrencyCode
   colorScheme: ColorScheme
+  /** 'system' = the phone's own font (system-ui stack); see data/fonts.ts. */
+  font: FontChoice
 }
 
 /** Profile kinds: what the profile's books are for. */
@@ -200,6 +203,7 @@ export interface GlobalSettings {
   language: Language
   billAlertDays: number
   colorScheme: ColorScheme
+  font: FontChoice
 }
 
 /** The whole multi-profile store: all profiles, which one is active,

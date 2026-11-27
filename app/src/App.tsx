@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { Capacitor } from '@capacitor/core'
 import { useStore } from './state/store'
 import { RTL_LANGS, t } from './i18n/translations'
+import { themeColorFor } from './data/colorSchemes'
 import { useCurrency } from './hooks/useCurrency'
 import { inMonth, netAmount, totalExpenses, totalIncome } from './utils/calculations'
 import Dashboard from './components/Dashboard'
@@ -79,10 +81,47 @@ export default function App() {
 
   // Colour scheme: styles.css overrides the --teal/--gold/--bg/...
   // variables per data-color-scheme value, so the whole app recolours.
+  // 'system' follows the phone's own light/dark setting, live: when
+  // the system theme changes, prefers-color-scheme fires and the app
+  // recolours without a reload (dark system -> the Dark scheme,
+  // light system -> Teal & Gold).
   const scheme = state.settings.colorScheme ?? 'teal-gold'
+  const [systemDark, setSystemDark] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches,
+  )
   useEffect(() => {
-    document.documentElement.dataset.colorScheme = scheme
-  }, [scheme])
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  const effectiveScheme = scheme === 'system' ? (systemDark ? 'dark' : 'teal-gold') : scheme
+  useEffect(() => {
+    document.documentElement.dataset.colorScheme = effectiveScheme
+    // Native form controls / scrollbars follow the active scheme.
+    document.documentElement.style.colorScheme = effectiveScheme === 'dark' ? 'dark' : 'light'
+    // Status bar / browser chrome colour follows the active theme
+    // (theme-color meta; the Capacitor shell's static bar colour is
+    // capacitor.config.ts backgroundColor — see STATUS.md).
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) meta.setAttribute('content', themeColorFor(scheme, systemDark))
+  }, [effectiveScheme, scheme, systemDark])
+
+  // Font: 'system' uses the phone's own font (system-ui stack in
+  // styles.css); 'noto-sans' keeps the bundled offline Noto Sans.
+  const font = state.settings.font ?? 'system'
+  useEffect(() => {
+    document.documentElement.dataset.font = font
+  }, [font])
+
+  // Direct Capacitor connection: record which platform the app is
+  // actually running on ('android' inside the APK, 'web' in a
+  // browser). CSS/hooks can key off data-platform for native-only
+  // behaviour; the value is also how the app knows it is in the
+  // mobile system rather than a plain web page.
+  useEffect(() => {
+    document.documentElement.dataset.platform = Capacitor.getPlatform()
+  }, [])
 
   // Keyboard undo: Ctrl/Cmd+Z restores the deleted transaction, but
   // never hijacks typing inside a form field.

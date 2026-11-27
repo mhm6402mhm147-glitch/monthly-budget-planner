@@ -510,3 +510,147 @@ canvas { max-width: 100%; width: 100%; height: auto; display: block; }
   .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .dropdown-menu { min-width: 280px; }
 }
+
+/* ==========================================================================
+   Round 2: system font + popup pickers (Settings).
+   --------------------------------------------------------------------------
+   - html[data-font]: 'system' uses the phone's own font stack, so the
+     app reads like the rest of the device; 'noto-sans' keeps the
+     bundled offline Noto Sans (the body rule above is that stack).
+   - .setting-row: the single row that opens a popup list — label on
+     the left, current choice on the right, 56px tall.
+   - .picker-*: one popup component (OptionPicker.tsx) for every
+     choice. Bottom sheet on phones (<=640px), centred modal above
+     that, exactly like the "More sections" sheet from round 1.
+   ========================================================================== */
+
+/* System font: the device's own font family. The WebView applies the
+   phone's font-size / scaling settings on top of this, as it does
+   for any native app. */
+html[data-font="system"] body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+html[data-font="noto-sans"] body {
+  font-family: 'Noto Sans', system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* Dark scheme: native controls (scrollbars, form fields) go dark too. */
+html[data-color-scheme="dark"] { color-scheme: dark; }
+
+.setting-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 14px;
+  text-align: left;
+  background: var(--surface);
+  margin-bottom: 8px;
+}
+.setting-row:last-child { margin-bottom: 0; }
+.setting-value {
+  color: var(--muted);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 60%;
+  flex-shrink: 0;
+}
+[dir="rtl"] .setting-value { text-align: left; }
+
+.picker-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(10, 30, 35, 0.45);
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  cursor: default;
+}
+.picker-panel {
+  position: fixed;
+  z-index: 61;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  max-height: 70vh;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.picker-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 8px 4px 16px;
+  flex-shrink: 0;
+}
+.picker-header h3 { margin: 0; color: var(--teal); }
+.picker-header button { min-height: 44px; min-width: 44px; }
+.picker-search { margin: 4px 12px 8px; flex-shrink: 0; }
+.picker-list {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 4px 8px 12px;
+}
+.picker-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.95rem;
+  color: var(--text);
+}
+.picker-option:hover { background: var(--mint); }
+.picker-option.selected { background: var(--mint); font-weight: 700; }
+.picker-label { flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; }
+.picker-sub { display: block; font-size: 0.8rem; color: var(--muted); font-weight: 400; }
+.picker-check { margin-left: auto; color: var(--teal); font-weight: 800; flex-shrink: 0; }
+.picker-swatches { display: inline-flex; gap: 3px; flex-shrink: 0; }
+.picker-swatches span {
+  display: inline-block;
+  width: 14px; height: 14px;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+}
+.picker-empty { padding: 8px 12px; }
+
+/* RTL: the checkmark sits on the other side. */
+[dir="rtl"] .picker-option { text-align: right; }
+[dir="rtl"] .picker-check { margin-left: 0; margin-right: auto; }
+
+/* Phones: the picker is a bottom sheet, above the footer. */
+@media (max-width: 640px) {
+  .picker-panel {
+    left: 12px; right: 12px;
+    top: auto;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    max-height: 60vh;
+  }
+  .setting-value { max-width: 55%; }
+}
+
+/* Desktop / tablet: the picker is a centred modal. */
+@media (min-width: 641px) {
+  .picker-panel {
+    left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(420px, calc(100vw - 32px));
+  }
+}
+

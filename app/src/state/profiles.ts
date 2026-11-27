@@ -2,6 +2,8 @@ import type {
   AppState, GlobalSettings, Profile, ProfileData, ProfilesModel,
 } from '../types'
 import { isSupportedCurrency, type CurrencyCode } from '../data/currencies'
+import { isColorScheme } from '../data/colorSchemes'
+import { isFont } from '../data/fonts'
 import { isPresetId, isProfileKind, seedPreset, presetKind } from '../data/presets'
 import type { PresetId, ProfileKind } from '../types'
 import { demoData } from '../data/demoData'
@@ -44,6 +46,7 @@ export function appStateFromModel(model: ProfilesModel): AppState {
       billAlertDays: model.settings.billAlertDays,
       currency: active.currency,
       colorScheme: model.settings.colorScheme,
+      font: model.settings.font ?? 'system',
     },
   }
 }
@@ -64,6 +67,7 @@ export function applyAppStateToModel(model: ProfilesModel, state: AppState): Pro
       language: state.settings.language,
       billAlertDays: state.settings.billAlertDays,
       colorScheme: state.settings.colorScheme,
+      font: state.settings.font ?? 'system',
     },
   }
 }
@@ -239,9 +243,10 @@ export function sanitizeModel(raw: unknown): ProfilesModel | null {
       ? (settingsRaw.language as GlobalSettings['language'])
       : 'en',
     billAlertDays: safeInt(settingsRaw.billAlertDays, 1, 30, 7),
-    colorScheme: ['teal-gold', 'dark', 'ocean', 'forest', 'rose', 'sunset'].includes(settingsRaw.colorScheme as string)
-      ? (settingsRaw.colorScheme as GlobalSettings['colorScheme'])
+    colorScheme: isColorScheme(settingsRaw.colorScheme)
+      ? settingsRaw.colorScheme
       : 'teal-gold',
+    font: isFont(settingsRaw.font) ? settingsRaw.font : 'system',
   }
   const activeProfileId =
     typeof raw.activeProfileId === 'string' && profiles.some((p) => p.id === raw.activeProfileId)
@@ -271,6 +276,7 @@ export function demoModel(): ProfilesModel {
       language: demo.settings.language,
       billAlertDays: demo.settings.billAlertDays,
       colorScheme: demo.settings.colorScheme,
+      font: demo.settings.font ?? 'system',
     },
   }
 }
@@ -295,6 +301,7 @@ export function modelFromAppState(state: AppState): ProfilesModel {
       language: state.settings.language,
       billAlertDays: state.settings.billAlertDays,
       colorScheme: state.settings.colorScheme,
+      font: state.settings.font ?? 'system',
     },
   }
 }

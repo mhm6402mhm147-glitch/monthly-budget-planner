@@ -18,6 +18,7 @@
  * #9c7c00 (3.96:1) for the same reason.
  */
 export type ColorScheme =
+  | 'system'
   | 'teal-gold'
   | 'dark'
   | 'ocean'
@@ -33,6 +34,10 @@ export interface ColorSchemeInfo {
 }
 
 export const COLOR_SCHEMES: ColorSchemeInfo[] = [
+  // 'system' is first on purpose: it follows the phone's own light/dark
+  // setting (see App.tsx — prefers-color-scheme, live-updating). Its
+  // swatches are a light half and a dark half.
+  { id: 'system', label: 'System', swatches: ['#f4f7f7', '#10181b'] },
   { id: 'teal-gold', label: 'Teal & Gold', swatches: ['#0f4c5c', '#e9c46a'] },
   { id: 'dark', label: 'Dark', swatches: ['#1b262b', '#e9c46a'] },
   { id: 'ocean', label: 'Ocean Blue', swatches: ['#14507e', '#f2b705'] },
@@ -42,6 +47,22 @@ export const COLOR_SCHEMES: ColorSchemeInfo[] = [
 ]
 
 export const DEFAULT_COLOR_SCHEME: ColorScheme = 'teal-gold'
+
+/** Status-bar / browser-chrome colour for each scheme, kept in sync
+ *  with styles.css (App.tsx writes it to the theme-color meta tag
+ *  whenever the effective scheme changes). 'system' resolves at
+ *  runtime: dark phone -> dark surface, light phone -> teal. */
+export function themeColorFor(scheme: ColorScheme, systemDark: boolean): string {
+  switch (scheme) {
+    case 'system': return systemDark ? '#10181b' : '#0f4c5c'
+    case 'dark': return '#10181b'
+    case 'ocean': return '#14507e'
+    case 'forest': return '#1e5631'
+    case 'rose': return '#8e3b5c'
+    case 'sunset': return '#9c4a1a'
+    case 'teal-gold': default: return '#0f4c5c'
+  }
+}
 
 export function isColorScheme(value: unknown): value is ColorScheme {
   return typeof value === 'string' && COLOR_SCHEMES.some((s) => s.id === value)

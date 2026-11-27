@@ -1,6 +1,7 @@
 import type { AppState, Language, ProfilesModel, Transaction } from '../types'
 import { isSupportedCurrency } from '../data/currencies'
 import { isColorScheme } from '../data/colorSchemes'
+import { isFont } from '../data/fonts'
 import { LANGS } from '../i18n/translations'
 import { sanitizeRecurringRule } from './recurring'
 import {
@@ -180,6 +181,7 @@ function parseV1State(raw: unknown): AppState | null {
         billAlertDays: safeInt(settingsRaw.billAlertDays, 1, 30, 7),
         currency: isSupportedCurrency(settingsRaw.currency) ? settingsRaw.currency : 'USD',
         colorScheme: isColorScheme(settingsRaw.colorScheme) ? settingsRaw.colorScheme : 'teal-gold',
+        font: isFont(settingsRaw.font) ? settingsRaw.font : 'system',
       },
     }
   } catch (e) {

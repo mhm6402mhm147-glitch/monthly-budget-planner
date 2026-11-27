@@ -3,7 +3,8 @@ import { useStore } from '../state/store'
 import { useRates } from '../state/rates'
 import { LANGS, RTL_LANGS, t } from '../i18n/translations'
 import { CURRENCIES, hasRate } from '../data/currencies'
-import { COLOR_SCHEMES } from '../data/colorSchemes'
+import { COLOR_SCHEMES, type ColorScheme } from '../data/colorSchemes'
+import { FONT_CHOICES, type FontChoice } from '../data/fonts'
 import { PRESETS, presetKind } from '../data/presets'
 import { formatMoney } from '../utils/format'
 import { downloadCsv } from '../utils/exportCsv'
@@ -11,6 +12,7 @@ import { downloadBackup, parseBackup } from '../utils/backup'
 import { inMonth, netAmount, totalIncome } from '../utils/calculations'
 import type { Language, PresetId, ProfileKind } from '../types'
 import type { CurrencyCode } from '../data/currencies'
+import OptionPicker, { type PickerOption } from './OptionPicker'
 
 const KINDS: ProfileKind[] = ['personal', 'family', 'organization', 'custom']
 
@@ -24,13 +26,37 @@ function kindLabelKey(kind: ProfileKind): 'kindPersonal' | 'kindFamily' | 'kindO
         : 'kindCustom'
 }
 
+type PickerKind =
+  | 'language'
+  | 'currency'
+  | 'scheme'
+  | 'font'
+  | 'billAlert'
+  | 'newKind'
+  | 'newPreset'
+  | 'newCurrency'
+
+/** One row that opens a popup list: label on the left, the current
+ *  choice on the right. Used for every changeable setting, so
+ *  nothing is a grid of buttons any more. */
+function SettingRow({ label, value, onClick }: { label: string; value: string; onClick: () => void }) {
+  return (
+    <button type="button" className="setting-row" onClick={onClick} aria-haspopup="dialog">
+      <span>{label}</span>
+      <span className="setting-value">
+        {value} <span aria-hidden>▾</span>
+      </span>
+    </button>
+  )
+}
+
 export default function Settings() {
   const { state, dispatch, model, profiles, activeProfileId } = useStore()
   const lang = state.settings.language
   const rates = useRates()
   const [backupMsg, setBackupMsg] = useState('')
   const [backupIsError, setBackupIsError] = useState(false)
-  const [currencyQuery, setCurrencyQuery] = useState('')
+  const [picker, setPicker] = useState<PickerKind | null>(null)
   const [newName, setNewName] = useState('')
   const [newKind, setNewKind] = useState<ProfileKind>('personal')
   const [newPreset, setNewPreset] = useState<PresetId>('personal')
@@ -96,6 +122,49 @@ export default function Settings() {
     setBackupIsError(false)
     setBackupMsg(t(lang, 'backupImported'))
   }
+
+  const currencyLabel = (code: CurrencyCode) => {
+    const c = CURRENCIES.find((x) => x.code === code)
+    return c ? `${c.code} — ${c.label}` : code
+  }
+  const schemeLabel = (id: ColorScheme) =>
+    id === 'system' ? t(lang, 'system') : COLOR_SCHEMES.find((s) => s.id === id)?.label ?? id
+  const fontLabel = (f: FontChoice) => (f === 'system' ? t(lang, 'system') : 'Noto Sans')
+
+  const languageOptions: PickerOption[] = LANGS.map((l) => ({
+    value: l.code,
+    label: l.native,
+    sub: l.label,
+  }))
+  const currencyOptions: PickerOption[] = CURRENCIES.map((c) => ({
+    value: c.code,
+    label: c.code,
+    sub: c.label,
+  }))
+  const schemeOptions: PickerOption[] = COLOR_SCHEMES.map((s) => ({
+    value: s.id,
+    label: schemeLabel(s.id),
+    sub: s.id === 'system' ? 'Follows your phone' : undefined,
+    swatches: s.swatches,
+  }))
+  const fontOptions: PickerOption[] = FONT_CHOICES.map((f) => ({
+    value: f,
+    label: fontLabel(f),
+    sub: f === 'system' ? 'Uses your phone’s font' : 'App font — works offline',
+  }))
+  const billAlertOptions: PickerOption[] = [7, 14, 30].map((d) => ({
+    value: String(d),
+    label: `${d} ${t(lang, 'days')}`,
+  }))
+  const kindOptions: PickerOption[] = KINDS.map((k) => ({
+    value: k,
+    label: t(lang, kindLabelKey(k)),
+  }))
+  const presetOptions: PickerOption[] = PRESETS.map((p) => ({
+    value: p.id,
+    label: t(lang, p.labelKey),
+    sub: t(lang, p.descKey),
+  }))
 
   return (
     <div>
@@ -182,38 +251,21 @@ export default function Settings() {
             style={{ flex: 1 }}
           />
         </div>
-        <div className="row full">
-          <label>
-            {t(lang, 'profileKind')}{' '}
-            <select value={newKind} onChange={(e) => setNewKind(e.target.value as ProfileKind)}>
-              {KINDS.map((k) => (
-                <option key={k} value={k}>
-                  {t(lang, kindLabelKey(k))}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t(lang, 'preset')}{' '}
-            <select value={newPreset} onChange={(e) => onPickPreset(e.target.value as PresetId)}>
-              {PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {t(lang, p.labelKey)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t(lang, 'displayCurrency')}{' '}
-            <select value={newCurrency} onChange={(e) => setNewCurrency(e.target.value as CurrencyCode)}>
-              {CURRENCIES.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.code} — {c.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        <SettingRow
+          label={t(lang, 'profileKind')}
+          value={t(lang, kindLabelKey(newKind))}
+          onClick={() => setPicker('newKind')}
+        />
+        <SettingRow
+          label={t(lang, 'preset')}
+          value={t(lang, PRESETS.find((p) => p.id === newPreset)?.labelKey ?? 'presetPersonal')}
+          onClick={() => setPicker('newPreset')}
+        />
+        <SettingRow
+          label={t(lang, 'displayCurrency')}
+          value={currencyLabel(newCurrency)}
+          onClick={() => setPicker('newCurrency')}
+        />
         <p className="muted">{t(lang, PRESETS.find((p) => p.id === newPreset)?.descKey ?? 'presetPersonalDesc')}</p>
         <button className="primary" disabled={!newName.trim()} onClick={onCreateProfile}>
           + {t(lang, 'createProfile')}
@@ -221,51 +273,20 @@ export default function Settings() {
       </div>
       <div className="card">
         <h3>{t(lang, 'language')}</h3>
-        <div className="lang-grid">
-          {LANGS.map((l) => (
-            <button
-              key={l.code}
-              className={state.settings.language === l.code ? 'active' : ''}
-              onClick={() => setLanguage(l.code)}
-            >
-              {l.native}
-            </button>
-          ))}
-        </div>
+        <SettingRow
+          label={t(lang, 'language')}
+          value={LANGS.find((l) => l.code === state.settings.language)?.native ?? state.settings.language}
+          onClick={() => setPicker('language')}
+        />
         <p className="muted">One click changes the whole app.</p>
       </div>
       <div className="card">
         <h3>{t(lang, 'displayCurrency')}</h3>
-        <input
-          type="search"
-          value={currencyQuery}
-          onChange={(e) => setCurrencyQuery(e.target.value)}
-          placeholder={t(lang, 'searchCurrencies')}
-          aria-label={t(lang, 'searchCurrencies')}
-          style={{ width: '100%', marginBottom: 8 }}
+        <SettingRow
+          label={t(lang, 'displayCurrency')}
+          value={currencyLabel(state.settings.currency)}
+          onClick={() => setPicker('currency')}
         />
-        <div className="lang-grid">
-          {CURRENCIES.filter((c) => {
-            const q = currencyQuery.trim().toLowerCase()
-            if (!q) return true
-            return c.code.toLowerCase().includes(q) || c.label.toLowerCase().includes(q)
-          }).map((c) => (
-            <button
-              key={c.code}
-              className={state.settings.currency === c.code ? 'active' : ''}
-              onClick={() => dispatch({ type: 'SET_CURRENCY', currency: c.code })}
-              title={c.label}
-            >
-              {c.code}
-            </button>
-          ))}
-        </div>
-        {CURRENCIES.filter((c) => {
-          const q = currencyQuery.trim().toLowerCase()
-          return q && !c.code.toLowerCase().includes(q) && !c.label.toLowerCase().includes(q)
-        }).length === CURRENCIES.length && (
-          <p className="muted">{t(lang, 'noCurrencyMatch')}</p>
-        )}
         {!hasRate(state.settings.currency) && (
           <p className="muted">⚠ {t(lang, 'rateUnavailableUsd')}</p>
         )}
@@ -292,57 +313,29 @@ export default function Settings() {
       </div>
       <div className="card">
         <h3>{t(lang, 'colorScheme')}</h3>
-        <div className="lang-grid">
-          {COLOR_SCHEMES.map((s) => (
-            <button
-              key={s.id}
-              className={state.settings.colorScheme === s.id ? 'active' : ''}
-              onClick={() => dispatch({ type: 'SET_COLOR_SCHEME', scheme: s.id })}
-              title={s.label}
-            >
-              <span
-                aria-hidden
-                style={{
-                  display: 'inline-block',
-                  width: 12,
-                  height: 12,
-                  borderRadius: 3,
-                  background: s.swatches[0],
-                  marginRight: 4,
-                  verticalAlign: '-1px',
-                }}
-              />
-              <span
-                aria-hidden
-                style={{
-                  display: 'inline-block',
-                  width: 12,
-                  height: 12,
-                  borderRadius: 3,
-                  background: s.swatches[1],
-                  marginRight: 6,
-                  verticalAlign: '-1px',
-                }}
-              />
-              {s.label}
-            </button>
-          ))}
-        </div>
+        <SettingRow
+          label={t(lang, 'colorScheme')}
+          value={schemeLabel(state.settings.colorScheme)}
+          onClick={() => setPicker('scheme')}
+        />
         <p className="muted">One click changes the whole app.</p>
       </div>
       <div className="card">
+        <h3>{t(lang, 'font')}</h3>
+        <SettingRow
+          label={t(lang, 'font')}
+          value={fontLabel(state.settings.font ?? 'system')}
+          onClick={() => setPicker('font')}
+        />
+        <p className="muted">System uses your phone’s font. Noto Sans is the app’s bundled offline font.</p>
+      </div>
+      <div className="card">
         <h3>{t(lang, 'billAlertWindow')}</h3>
-        <div className="row">
-          {[7, 14, 30].map((d) => (
-            <button
-              key={d}
-              className={state.settings.billAlertDays === d ? 'active' : ''}
-              onClick={() => dispatch({ type: 'SET_BILL_ALERT_DAYS', days: d })}
-            >
-              {d} {t(lang, 'days')}
-            </button>
-          ))}
-        </div>
+        <SettingRow
+          label={t(lang, 'billAlertWindow')}
+          value={`${state.settings.billAlertDays} ${t(lang, 'days')}`}
+          onClick={() => setPicker('billAlert')}
+        />
       </div>
       <div className="card">
         <h3>{t(lang, 'exportCsv')}</h3>
@@ -407,6 +400,97 @@ export default function Settings() {
           {t(lang, 'clearAll')}
         </button>
       </div>
+
+      {/* Popup lists — one shared component for every choice. */}
+      {picker === 'language' && (
+        <OptionPicker
+          open
+          title={t(lang, 'language')}
+          options={languageOptions}
+          value={state.settings.language}
+          onSelect={(v) => setLanguage(v as Language)}
+          onClose={() => setPicker(null)}
+          searchable
+          searchPlaceholder={t(lang, 'search')}
+          emptyText=""
+        />
+      )}
+      {picker === 'currency' && (
+        <OptionPicker
+          open
+          title={t(lang, 'displayCurrency')}
+          options={currencyOptions}
+          value={state.settings.currency}
+          onSelect={(v) => dispatch({ type: 'SET_CURRENCY', currency: v as CurrencyCode })}
+          onClose={() => setPicker(null)}
+          searchable
+          searchPlaceholder={t(lang, 'searchCurrencies')}
+          emptyText={t(lang, 'noCurrencyMatch')}
+        />
+      )}
+      {picker === 'scheme' && (
+        <OptionPicker
+          open
+          title={t(lang, 'colorScheme')}
+          options={schemeOptions}
+          value={state.settings.colorScheme}
+          onSelect={(v) => dispatch({ type: 'SET_COLOR_SCHEME', scheme: v as ColorScheme })}
+          onClose={() => setPicker(null)}
+        />
+      )}
+      {picker === 'font' && (
+        <OptionPicker
+          open
+          title={t(lang, 'font')}
+          options={fontOptions}
+          value={state.settings.font ?? 'system'}
+          onSelect={(v) => dispatch({ type: 'SET_FONT', font: v as FontChoice })}
+          onClose={() => setPicker(null)}
+        />
+      )}
+      {picker === 'billAlert' && (
+        <OptionPicker
+          open
+          title={t(lang, 'billAlertWindow')}
+          options={billAlertOptions}
+          value={String(state.settings.billAlertDays)}
+          onSelect={(v) => dispatch({ type: 'SET_BILL_ALERT_DAYS', days: Number(v) })}
+          onClose={() => setPicker(null)}
+        />
+      )}
+      {picker === 'newKind' && (
+        <OptionPicker
+          open
+          title={t(lang, 'profileKind')}
+          options={kindOptions}
+          value={newKind}
+          onSelect={(v) => setNewKind(v as ProfileKind)}
+          onClose={() => setPicker(null)}
+        />
+      )}
+      {picker === 'newPreset' && (
+        <OptionPicker
+          open
+          title={t(lang, 'preset')}
+          options={presetOptions}
+          value={newPreset}
+          onSelect={(v) => onPickPreset(v as PresetId)}
+          onClose={() => setPicker(null)}
+        />
+      )}
+      {picker === 'newCurrency' && (
+        <OptionPicker
+          open
+          title={t(lang, 'displayCurrency')}
+          options={currencyOptions}
+          value={newCurrency}
+          onSelect={(v) => setNewCurrency(v as CurrencyCode)}
+          onClose={() => setPicker(null)}
+          searchable
+          searchPlaceholder={t(lang, 'searchCurrencies')}
+          emptyText={t(lang, 'noCurrencyMatch')}
+        />
+      )}
     </div>
   )
 }

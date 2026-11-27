@@ -176,6 +176,6 @@ export function demoData(): AppState {
       amount: i + 1,
       done: i < 20,
     })),
-    settings: { language: 'en', billAlertDays: 7, currency: 'USD', colorScheme: 'teal-gold' },
+    settings: { language: 'en', billAlertDays: 7, currency: 'USD', colorScheme: 'teal-gold', font: 'system' },
   }
 }

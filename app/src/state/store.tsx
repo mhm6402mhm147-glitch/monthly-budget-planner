@@ -5,6 +5,7 @@ import type {
 } from '../types'
 import { isSupportedCurrency, type CurrencyCode } from '../data/currencies'
 import { isColorScheme, type ColorScheme } from '../data/colorSchemes'
+import { isFont, type FontChoice } from '../data/fonts'
 import { LANGS } from '../i18n/translations'
 import { demoData } from '../data/demoData'
 import { dueOccurrences, sanitizeRecurringRule } from '../utils/recurring'
@@ -154,6 +155,7 @@ type Action =
   | { type: 'SET_BILL_ALERT_DAYS'; days: number }
   | { type: 'SET_CURRENCY'; currency: CurrencyCode }
   | { type: 'SET_COLOR_SCHEME'; scheme: ColorScheme }
+  | { type: 'SET_FONT'; font: FontChoice }
   | { type: 'SET_MONTH'; month: string }
   | { type: 'RESET_DEMO' }
   | { type: 'CLEAR_ALL' }
@@ -308,6 +310,10 @@ function reducer(state: AppState, action: Action): AppState {
     case 'SET_COLOR_SCHEME':
       return isColorScheme(action.scheme)
         ? { ...state, settings: { ...state.settings, colorScheme: action.scheme } }
+        : state
+    case 'SET_FONT':
+      return isFont(action.font)
+        ? { ...state, settings: { ...state.settings, font: action.font } }
         : state
     case 'SET_MONTH':
       // Only real YYYY-MM values are accepted; the demo month is 2026-11.
@@ -573,6 +579,7 @@ function loadInitial(): AppState {
         billAlertDays: safeInt(settingsRaw.billAlertDays, 1, 30, 7),
         currency: isSupportedCurrency(settingsRaw.currency) ? settingsRaw.currency : 'USD',
         colorScheme: isColorScheme(settingsRaw.colorScheme) ? settingsRaw.colorScheme : 'teal-gold',
+        font: isFont(settingsRaw.font) ? settingsRaw.font : 'system',
       },
     }
   } catch {
