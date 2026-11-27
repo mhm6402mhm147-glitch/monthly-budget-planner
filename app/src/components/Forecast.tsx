@@ -66,7 +66,7 @@ export default function Forecast() {
         </button>
       </div>
       <div className="card">
-        <table>
+        <div className="table-scroll"><table>
           <thead>
             <tr>
               <th>{t(lang, 'date')}</th>
@@ -87,7 +87,7 @@ export default function Forecast() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </div>
       <div className="card">
         <h3>{t(lang, 'yearEndTotal')}</h3>

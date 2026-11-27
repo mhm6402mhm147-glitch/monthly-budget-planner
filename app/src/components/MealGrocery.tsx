@@ -33,14 +33,14 @@ export default function MealGrocery() {
       <h2 className="page-title">{t(lang, 'mealGrocery')}</h2>
       <div className="card">
         <h3>{t(lang, 'meals')}</h3>
-        <table>
+        <div className="table-scroll"><table>
           <thead><tr><th>{t(lang, 'day')}</th><th>{t(lang, 'slot')}</th><th>{t(lang, 'name')}</th></tr></thead>
           <tbody>
             {state.meals.map((m) => (
               <tr key={m.id}><td>{m.day}</td><td>{m.slot}</td><td>{m.name}</td></tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </div>
       <div className="card">
         <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -59,7 +59,7 @@ export default function MealGrocery() {
             </div>
           </form>
         )}
-        <table style={{ marginTop: 12 }}>
+        <div className="table-scroll"><table style={{ marginTop: 12 }}>
           <thead><tr><th>{t(lang, 'name')}</th><th>{t(lang, 'qty')}</th><th>{t(lang, 'amount')}</th><th>{t(lang, 'bought')}</th></tr></thead>
           <tbody>
             {state.groceries.map((g) => (
@@ -73,7 +73,7 @@ export default function MealGrocery() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </div>
     </div>
   )

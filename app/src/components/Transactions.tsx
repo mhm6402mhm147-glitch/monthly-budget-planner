@@ -193,7 +193,7 @@ export default function Transactions() {
         {filtered.length === 0 ? (
           <p className="muted">{t(lang, 'noTransactions')}</p>
         ) : (
-          <table>
+          <div className="table-scroll"><table>
             <thead><tr><th>{t(lang, 'date')}</th><th>{t(lang, 'description')}</th><th>{t(lang, 'category')}</th><th>{t(lang, 'type')}</th><th>{t(lang, 'paymentMethod')}</th><th>{t(lang, 'amount')}</th><th></th></tr></thead>
             <tbody>
               {filtered.map((tx) => (
@@ -211,7 +211,7 @@ export default function Transactions() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </div>
 
@@ -221,7 +221,7 @@ export default function Transactions() {
         {state.recurringRules.length === 0 ? (
           <p className="muted">{t(lang, 'noRecurring')}</p>
         ) : (
-          <table>
+          <div className="table-scroll"><table>
             <thead><tr><th>{t(lang, 'description')}</th><th>{t(lang, 'type')}</th><th>{t(lang, 'amount')}</th><th>{t(lang, 'dayOfMonth')}</th><th>{t(lang, 'startMonth')}</th><th>{t(lang, 'endMonth')}</th><th></th></tr></thead>
             <tbody>
               {state.recurringRules.map((r) => (
@@ -238,7 +238,7 @@ export default function Transactions() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
         <div className="row full">
           <button className="primary" onClick={() => { setRuleForm({ name: '', type: 'Expense', amount: '', category: '', dayOfMonth: '1', startMonth: state.month, endKind: 'none', endMonth: state.month, occurrences: '12', payment_method: 'Cash' }); setShowRuleForm(!showRuleForm) }}>

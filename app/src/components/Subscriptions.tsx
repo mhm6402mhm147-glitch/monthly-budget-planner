@@ -48,7 +48,7 @@ export default function Subscriptions() {
         </form>
       )}
       <div className="card">
-        <table>
+        <div className="table-scroll"><table>
           <thead><tr><th>{t(lang, 'name')}</th><th>{t(lang, 'amount')}</th><th>{t(lang, 'type')}</th><th>{t(lang, 'category')}</th><th></th></tr></thead>
           <tbody>
             {state.subscriptions.map((s) => (
@@ -61,7 +61,7 @@ export default function Subscriptions() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         <p className="muted">{t(lang, 'cancelAllSaving')}: {formatMoney(monthly, currency)} {t(lang, 'perMonth')}.</p>
       </div>
     </div>

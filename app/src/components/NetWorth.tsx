@@ -25,23 +25,23 @@ export default function NetWorth() {
       </div>
       <div className="card">
         <h3>{t(lang, 'assets')}</h3>
-        <table>
+        <div className="table-scroll"><table>
           <tbody>
             {assets.map((a) => (
               <tr key={a.id}><td>{a.name}</td><td>{formatMoney(a.amount, currency)}</td></tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </div>
       <div className="card">
         <h3>{t(lang, 'liabilities')}</h3>
-        <table>
+        <div className="table-scroll"><table>
           <tbody>
             {state.debts.map((d) => (
               <tr key={d.id}><td>{d.name}</td><td>{formatMoney(d.remaining, currency)}</td></tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </div>
     </div>
   )

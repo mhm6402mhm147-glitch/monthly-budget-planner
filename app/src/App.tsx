@@ -58,6 +58,16 @@ export default function App() {
   const activeProfile = profiles.find((p) => p.id === activeProfileId)
   const [page, setPage] = useState<Page>('dashboard')
   const [menuOpen, setMenuOpen] = useState(false)
+
+  // Close the "More sections" menu with Escape (mobile bottom sheet too).
+  useEffect(() => {
+    if (!menuOpen) return
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setMenuOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [menuOpen])
   const monthTx = inMonth(state.transactions, state.month)
   const remaining = netAmount(monthTx)
   const { format: fmt } = useCurrency()
@@ -98,7 +108,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div>
+        <div className="topbar-title">
           <h1>{t(lang, 'appTitle')}</h1>
           <p className="tagline">{t(lang, 'tagline')}</p>
         </div>
@@ -121,15 +131,27 @@ export default function App() {
           👤 {activeProfile?.name ?? ''}
         </button>
         <div className="dropdown">
-          <button onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen}>
+          <button
+            onClick={() => setMenuOpen(!menuOpen)}
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            aria-controls="more-menu"
+          >
             ☰ {t(lang, 'moreSections')} ▾
           </button>
           {menuOpen && (
-            <div className="dropdown-menu">
-              {MORE_PAGES.map((p) => (
-                <button key={p} onClick={() => go(p)}>{pageLabel(lang, p)}</button>
-              ))}
-            </div>
+            <>
+              <button
+                className="dropdown-backdrop"
+                aria-label={t(lang, 'cancel')}
+                onClick={() => setMenuOpen(false)}
+              />
+              <div className="dropdown-menu" id="more-menu" role="menu">
+                {MORE_PAGES.map((p) => (
+                  <button key={p} role="menuitem" onClick={() => go(p)}>{pageLabel(lang, p)}</button>
+                ))}
+              </div>
+            </>
           )}
         </div>
       </header>
@@ -174,9 +196,9 @@ export default function App() {
         </div>
       )}
 
-      <footer className="footer">
+      <footer className="footer" aria-label={t(lang, 'moreSections')}>
         {FOOTER_PAGES.map(({ page: p, icon }) => (
-          <button key={p} className={page === p ? 'active' : ''} onClick={() => go(p)}>
+          <button key={p} className={page === p ? 'active' : ''} aria-current={page === p ? 'page' : undefined} onClick={() => go(p)}>
             <span className="icon">{icon}</span>
             <span>{pageLabel(lang, p)}</span>
             {p === 'remaining' && <span className="amount">{fmt(remaining)}</span>}

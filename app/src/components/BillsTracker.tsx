@@ -68,7 +68,7 @@ export default function BillsTracker() {
       )}
 
       <div className="card">
-        <table>
+        <div className="table-scroll"><table>
           <thead><tr><th>{t(lang, 'name')}</th><th>{t(lang, 'amount')}</th><th>{t(lang, 'due')}</th><th>{t(lang, 'paid')}</th><th></th></tr></thead>
           <tbody>
             {state.bills.map((b) => (
@@ -86,7 +86,7 @@ export default function BillsTracker() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </div>
     </div>
   )

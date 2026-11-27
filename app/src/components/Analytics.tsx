@@ -146,7 +146,7 @@ export default function Analytics() {
 
       <div className="card">
         <h3>{t(lang, 'monthOverMonth')}</h3>
-        <table>
+        <div className="table-scroll"><table>
           <thead>
             <tr><th>{t(lang, 'date')}</th><th>{t(lang, 'income')}</th><th>{t(lang, 'expenses')}</th><th>{t(lang, 'net')}</th></tr>
           </thead>
@@ -155,7 +155,7 @@ export default function Analytics() {
             <tr><td>{state.month}</td><td>{formatMoney(income, currency)}</td><td>{formatMoney(expenses, currency)}</td><td>{formatMoney(income - expenses, currency)}</td></tr>
             <tr><td>{t(lang, 'monthOverMonth')}</td><td>{momIncomeChange >= 0 ? '+' : ''}{momIncomeChange.toFixed(1)}%</td><td>{momChange >= 0 ? '+' : ''}{momChange.toFixed(1)}%</td><td>—</td></tr>
           </tbody>
-        </table>
+        </table></div>
         <p className="muted">
           Inflation note (demo): expenses are {momChange.toFixed(1)}% higher than {prev.month}, while income is {momIncomeChange.toFixed(1)}% higher — so {spendingGrewFaster ? 'spending grew faster than income' : 'income grew faster than spending'} this month.
           The {prev.month} figures are demo comparison data, not a second month of transactions.

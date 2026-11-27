@@ -73,7 +73,7 @@ export default function History() {
             {monthTx.length === 0 ? (
               <p className="muted">{t(lang, 'noTransactions')}</p>
             ) : (
-              <table>
+              <div className="table-scroll"><table>
                 <thead><tr><th>{t(lang, 'date')}</th><th>{t(lang, 'description')}</th><th>{t(lang, 'category')}</th><th>{t(lang, 'type')}</th><th>{t(lang, 'amount')}</th></tr></thead>
                 <tbody>
                   {monthTx.map((tx) => (
@@ -86,7 +86,7 @@ export default function History() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </>
         ) : prevTotals ? (

@@ -129,6 +129,10 @@ html[data-color-scheme="sunset"] {
 
 * { box-sizing: border-box; }
 
+html { -webkit-text-size-adjust: 100%; }
+html, body { overflow-x: clip; }
+body { overscroll-behavior-y: none; }
+
 body {
   margin: 0;
   font-family: 'Noto Sans', Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -146,14 +150,16 @@ body {
   border-radius: 8px;
   padding: 6px 8px;
   font: inherit;
+  min-height: 44px;
+  max-width: 100%;
 }
 
-.app { min-height: 100vh; padding-bottom: 92px; }
+.app { min-height: 100vh; min-height: 100dvh; padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 
 .topbar {
   background: var(--teal);
   color: #fff;
-  padding: 14px 20px;
+  padding: max(14px, env(safe-area-inset-top, 0px)) 20px 14px;
   display: flex;
   align-items: center;
   gap: 16px;
@@ -199,12 +205,27 @@ body {
   border-radius: var(--radius);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
   min-width: 240px;
+  max-width: calc(100vw - 24px);
+  max-height: min(70vh, 480px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px;
-  z-index: 20;
+  z-index: 30;
+}
+.dropdown-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  background: rgba(10, 30, 35, 0.35);
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  cursor: default;
 }
 .dropdown-menu button {
   display: block;
   width: 100%;
+  min-height: 44px;
   text-align: left;
   background: none;
   border: none;
@@ -216,12 +237,12 @@ body {
 }
 .dropdown-menu button:hover { background: var(--mint); }
 
-main { max-width: 1080px; margin: 0 auto; padding: 20px; }
+main { max-width: 1080px; margin: 0 auto; padding: 16px clamp(12px, 4vw, 20px); }
 .page-title { margin: 4px 0 16px; color: var(--teal); }
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }
@@ -232,7 +253,7 @@ main { max-width: 1080px; margin: 0 auto; padding: 20px; }
   padding: 16px;
 }
 .kpi .label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-.kpi .value { font-size: 1.5rem; font-weight: 800; color: var(--teal); margin-top: 4px; }
+.kpi .value { font-size: clamp(1.15rem, 4.5vw, 1.5rem); font-weight: 800; color: var(--teal); margin-top: 4px; overflow-wrap: break-word; line-height: 1.2; }
 .kpi.gold .value { color: var(--gold-dark); }
 
 .card {
@@ -249,7 +270,8 @@ main { max-width: 1080px; margin: 0 auto; padding: 20px; }
 @media (max-width: 720px) { .grid-2 { grid-template-columns: 1fr; } }
 
 table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
-th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); overflow-wrap: break-word; }
+td { white-space: normal; }
 th { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; }
 
 input, select {
@@ -257,10 +279,14 @@ input, select {
   border: 1px solid var(--border);
   border-radius: 8px;
   font: inherit;
+  font-size: 16px;
   background: var(--surface);
   color: var(--text);
   min-width: 0;
+  min-height: 44px;
 }
+input[type="checkbox"] { min-height: 24px; width: 24px; }
+input[type="month"] { font-size: 16px; }
 button {
   font: inherit;
   cursor: pointer;
@@ -269,11 +295,16 @@ button {
   background: var(--surface);
   color: var(--text);
   padding: 8px 12px;
+  min-height: 44px;
+}
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
 }
 button.primary { background: var(--teal); color: #fff; border-color: var(--teal); font-weight: 700; }
 button.gold { background: var(--gold); color: var(--teal-dark); border-color: var(--gold); font-weight: 700; }
 button.danger { color: var(--red); }
-button.small { padding: 5px 9px; font-size: 0.85rem; }
+button.small { padding: 8px 10px; font-size: 0.85rem; min-height: 36px; }
 
 .form { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .form label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted); }
@@ -310,22 +341,34 @@ button.small { padding: 5px 9px; font-size: 0.85rem; }
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   z-index: 10;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
 }
 .footer button {
   background: none;
   border: none;
   color: #cfe3e3;
-  padding: 10px 4px 12px;
+  padding: 8px 2px 10px;
+  min-height: 56px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 2px;
   font-size: 0.75rem;
   border-radius: 0;
+  min-width: 0;
+}
+.footer button span:not(.icon):not(.amount) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 .footer button.active { color: var(--gold); font-weight: 700; }
 .footer .icon { font-size: 1.35rem; line-height: 1; }
-.footer .amount { font-size: 0.7rem; color: var(--gold); }
+.footer .amount { font-size: 0.7rem; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
 .challenge-grid {
   display: grid;
@@ -341,14 +384,14 @@ button.small { padding: 5px 9px; font-size: 0.85rem; }
 .lang-grid { display: flex; flex-wrap: wrap; gap: 8px; }
 .lang-grid button.active { background: var(--teal); color: #fff; border-color: var(--teal); }
 
-canvas { max-width: 100%; }
+canvas { max-width: 100%; width: 100%; height: auto; display: block; }
 
 /* Undo toast: fixed above the footer, auto-dismissed after 8 seconds
    by the store (see UNDO_TIMEOUT_MS in state/store.tsx). */
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 76px;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   z-index: 50;
   display: flex;
@@ -362,3 +405,108 @@ canvas { max-width: 100%; }
   max-width: calc(100vw - 32px);
 }
 .toast button { flex-shrink: 0; }
+
+/* ==========================================================================
+   Mobile / APK responsive layer (added for the Android build).
+   Nothing above is re-themed: same teal/gold, same sections, same text.
+   --------------------------------------------------------------------------
+   - .table-scroll: wide tables scroll inside their card, never the page.
+   - .plain-list / .row.between: classes Settings already used but which
+     had no styles — profile rows now space out instead of crowding.
+   - Bottom-sheet "More sections" on phones: the dropdown opens from the
+     bottom, within thumb reach, instead of from the top-right corner.
+   ========================================================================== */
+
+.table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  margin: 0 -16px;
+  padding: 0 16px;
+  scrollbar-width: thin;
+}
+.table-scroll table { min-width: 0; }
+.table-scroll td:last-child, .table-scroll th:last-child { white-space: nowrap; }
+
+.plain-list { list-style: none; margin: 0; padding: 0; }
+.plain-list li { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.plain-list li:last-child { border-bottom: none; }
+.row.between { justify-content: space-between; }
+.row.full { width: 100%; }
+
+/* RTL: dropdown opens from the left edge, table text aligns right. */
+[dir="rtl"] .dropdown-menu { right: auto; left: 0; }
+[dir="rtl"] th, [dir="rtl"] td { text-align: right; }
+[dir="rtl"] .dropdown-menu button { text-align: right; }
+
+/* ---- Phones: up to 640px wide ------------------------------------------ */
+@media (max-width: 640px) {
+  .topbar { padding-left: 12px; padding-right: 12px; gap: 8px; }
+  .topbar h1 { font-size: 1.1rem; }
+  .topbar .tagline { font-size: 0.8rem; }
+  .topbar-title { min-width: 0; flex: 1 1 auto; }
+  .topbar-title h1, .topbar-title .tagline {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .month-picker { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; }
+  .month-picker input { flex: 1 1 auto; }
+  .profile-chip { min-height: 44px; max-width: 55vw; overflow: hidden; text-overflow: ellipsis; }
+  .dropdown > button { min-height: 44px; }
+
+  /* "More sections" becomes a bottom sheet: thumb-reachable, scrollable. */
+  .dropdown-menu {
+    position: fixed;
+    left: 12px; right: 12px; top: auto;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    min-width: 0; max-width: none;
+    max-height: 55vh;
+    z-index: 30;
+  }
+  [dir="rtl"] .dropdown-menu { left: 12px; right: 12px; }
+
+  main { padding-top: 12px; padding-bottom: 12px; }
+  .card { padding: 12px; }
+  .page-title { font-size: 1.25rem; }
+  table { font-size: 0.85rem; }
+  th, td { padding: 6px 4px; }
+  .form { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+  .row { gap: 8px; }
+  .row > input, .row > select { flex: 1 1 140px; }
+  .row > button { flex: 0 0 auto; }
+  .challenge-grid { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); }
+  .challenge-grid button { min-height: 44px; }
+  .lang-grid button { min-height: 44px; }
+  .toast { flex-wrap: wrap; justify-content: center; text-align: center; }
+}
+
+/* ---- Very small phones: up to 400px, and 360px-class devices ----------- */
+@media (max-width: 400px) {
+  .topbar .tagline { display: none; }
+  .footer button { font-size: 0.68rem; }
+  .footer .icon { font-size: 1.2rem; }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kpi { padding: 12px; }
+  .form { grid-template-columns: 1fr 1fr; }
+  .form .full { grid-column: 1 / -1; }
+}
+@media (max-width: 360px) {
+  .kpi .value { font-size: 1.05rem; }
+  .dropdown > button { font-size: 0.85rem; padding: 8px 10px; }
+  .profile-chip { font-size: 0.8rem; padding: 6px 8px; }
+}
+
+/* ---- Landscape phones: short viewport, keep chrome out of the way ------ */
+@media (max-height: 500px) and (orientation: landscape) {
+  .topbar { position: static; padding-top: 8px; padding-bottom: 8px; }
+  .topbar .tagline { display: none; }
+  .footer button { min-height: 48px; padding-top: 4px; padding-bottom: 6px; }
+  .app { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+  .dropdown-menu { max-height: 60vh; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* ---- Tablets and larger phones ----------------------------------------- */
+@media (min-width: 768px) {
+  main { padding: 24px; }
+  .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .dropdown-menu { min-width: 280px; }
+}
