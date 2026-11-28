@@ -21,7 +21,7 @@ export default function Transactions() {
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ name: '', type: 'Expense' as TransactionType, amount: '', category: '', date: '01', payment_method: 'Cash' as PaymentMethod })
   const [formError, setFormError] = useState('')
-  // Currency-aware editor (adapted from ChatGPT's RecordEditor):
+  // Currency-aware editor:
   // capture the exchange rate when the form opens and keep it while
   // the form is open, so a background live-rate refresh cannot change
   // the conversion mid-edit.

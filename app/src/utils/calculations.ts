@@ -2,7 +2,7 @@ import type { AppState, Transaction } from '../types'
 import { isValidDay, MAX_AMOUNT, safeMoney } from './validation'
 
 /**
- * Integer USD-cents money handling (adapted from the ChatGPT build).
+ * Integer USD-cents money handling.
  * Amounts are stored in dollars in state, but every sum is done in
  * integer cents (Math.round(amount * 100)) and converted back, so
  * 0.1 + 0.2 style float errors can never creep into a total.
