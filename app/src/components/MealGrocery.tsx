@@ -1,80 +1,91 @@
-import { useState } from 'react'
-import { useStore } from '../state/store'
-import { t } from '../i18n/translations'
-import { formatMoney, uid } from '../utils/format'
-import { MAX_AMOUNT, safeMoney, safeInt } from '../utils/validation'
+import type { Grocery, Meal } from '../types';
+import { planner, usePlanner } from '../state/store';
+import { inMonth, sumBy } from '../utils/calculations';
+import { entryDate } from '../utils/format';
+import { useRecordEditor, type Field } from './RecordEditor';
+import { Cards, Heading, Panel, Table, useUI } from './ui';
 
-export default function MealGrocery() {
-  const { state, dispatch } = useStore()
-  const currency = state.settings.currency ?? 'USD'
-  const lang = state.settings.language
-  const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ name: '', qty: '1', amount: '' })
-  // safeMoney per line: the raw `amount * qty` reduce NaN-poisoned
-  // the groceries total on one hostile row.
-  const total = state.groceries.reduce((s, g) => s + safeMoney(g.amount) * safeInt(g.qty, 1, 9999, 1), 0)
+const mealFields: Field<Meal>[] = [
+  { key: 'date', label: 'Date', kind: 'date' },
+  { key: 'slot', label: 'Meal', kind: 'select', choices: ['Breakfast', 'Lunch', 'Dinner', 'Snack'] },
+  { key: 'name', label: 'What are you having?' },
+];
+const groceryFields: Field<Grocery>[] = [
+  { key: 'name', label: 'Item' },
+  { key: 'qty', label: 'Quantity', kind: 'number', min: 1, max: 100000 },
+  { key: 'amount', label: 'Estimated unit cost ($)', kind: 'money' },
+];
 
-  function submit(e: React.FormEvent) {
-    e.preventDefault()
-    const amount = Number(form.amount)
-    const qty = Number(form.qty)
-    if (!form.name.trim() || !Number.isFinite(amount) || amount < 0) return
-    // Quantity must be a whole number 1..9999, amount capped at $1bn:
-    // 1e21 and qty 1e15 used to save and blow the line total up.
-    if (!Number.isInteger(qty) || qty < 1 || qty > 9999) return
-    if (amount > MAX_AMOUNT) return
-    if (amount !== 0 && Math.round(amount * 100) === 0) return // sub-cent amounts round to $0.00
-    dispatch({ type: 'ADD_GROCERY', item: { id: uid(), name: form.name.trim(), qty, amount, bought: false } })
-    setShowForm(false)
-  }
-
+export function MealGrocery() {
+  const { data } = usePlanner();
+  const { t, money, month, date, number } = useUI();
+  const meals = inMonth(data.meals, data.month).sort((a, b) => a.date.localeCompare(b.date));
+  const groceries = data.groceries.filter((item) => item.month === data.month);
+  const cost = (item: Grocery) => item.amount * item.qty;
+  const mealEditor = useRecordEditor('meals', 'Meal');
+  const groceryEditor = useRecordEditor('groceries', 'Grocery item');
   return (
-    <div>
-      <h2 className="page-title">{t(lang, 'mealGrocery')}</h2>
-      <div className="card">
-        <h3>{t(lang, 'meals')}</h3>
-        <div className="table-scroll"><table>
-          <thead><tr><th>{t(lang, 'day')}</th><th>{t(lang, 'slot')}</th><th>{t(lang, 'name')}</th></tr></thead>
-          <tbody>
-            {state.meals.map((m) => (
-              <tr key={m.id}><td>{m.day}</td><td>{m.slot}</td><td>{m.name}</td></tr>
-            ))}
-          </tbody>
-        </table></div>
+    <>
+      <Heading
+        title={t('Meal & Grocery Planner')}
+        detail={month(data.month) + ' · ' + t('Plan meals and check off your shopping list')}
+      />
+      <Cards
+        items={[
+          { label: t('Meals planned'), value: number(meals.length) },
+          { label: t('Estimated grocery cost'), value: money(sumBy(groceries, cost)), accent: true },
+          {
+            label: t('Left to buy'),
+            value: money(
+              sumBy(
+                groceries.filter((item) => !item.bought),
+                cost,
+              ),
+            ),
+          },
+        ]}
+      />
+      <div className="stack">
+        <Panel
+          title={t('Meal schedule')}
+          action={mealEditor.add({ id: '', name: '', slot: 'Dinner', date: entryDate(data.month) })}
+        >
+          <Table
+            columns={['Date', 'Meal', 'Plan', 'Actions'].map((label) => t(label))}
+            rows={meals.map((item) => ({
+              id: item.id,
+              cells: [date(item.date), t(item.slot), item.name, mealEditor.actions(item)],
+            }))}
+          />
+        </Panel>
+        <Panel
+          title={t('Grocery list')}
+          action={groceryEditor.add({ id: '', name: '', qty: 1, amount: 0, bought: false, month: data.month })}
+        >
+          <Table
+            columns={['Item', 'Quantity', 'Unit cost', 'Estimate', 'Actions'].map((label) => t(label))}
+            rows={groceries.map((item) => ({
+              id: item.id,
+              cells: [
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={item.bought}
+                    onChange={() => planner.save('groceries', { ...item, bought: !item.bought })}
+                  />
+                  {item.name}
+                </label>,
+                number(item.qty),
+                money(item.amount),
+                money(cost(item)),
+                groceryEditor.actions(item),
+              ],
+            }))}
+          />
+        </Panel>
       </div>
-      <div className="card">
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <h3 style={{ margin: 0 }}>{t(lang, 'groceries')}</h3>
-          <strong>{t(lang, 'total')}: {formatMoney(total, currency)}</strong>
-        </div>
-        <button className="primary" onClick={() => setShowForm(!showForm)} style={{ marginTop: 12 }}>{t(lang, 'add')}</button>
-        {showForm && (
-          <form className="form" onSubmit={submit} style={{ marginTop: 12 }}>
-            <label>{t(lang, 'name')}<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></label>
-            <label>{t(lang, 'qty')}<input type="number" min="1" value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} /></label>
-            <label>{t(lang, 'amount')}<input type="number" step="0.01" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required /></label>
-            <div className="row full">
-              <button className="primary" type="submit">{t(lang, 'save')}</button>
-              <button type="button" onClick={() => setShowForm(false)}>{t(lang, 'cancel')}</button>
-            </div>
-          </form>
-        )}
-        <div className="table-scroll"><table style={{ marginTop: 12 }}>
-          <thead><tr><th>{t(lang, 'name')}</th><th>{t(lang, 'qty')}</th><th>{t(lang, 'amount')}</th><th>{t(lang, 'bought')}</th></tr></thead>
-          <tbody>
-            {state.groceries.map((g) => (
-              <tr key={g.id}>
-                <td>{g.name}</td>
-                <td>{g.qty}</td>
-                <td>{formatMoney(safeMoney(g.amount) * safeInt(g.qty, 1, 9999, 1), currency)}</td>
-                <td>
-                  <input type="checkbox" checked={g.bought} onChange={() => dispatch({ type: 'TOGGLE_GROCERY', id: g.id })} aria-label={t(lang, 'bought')} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table></div>
-      </div>
-    </div>
-  )
+      {mealEditor.editor(mealFields)}
+      {groceryEditor.editor(groceryFields)}
+    </>
+  );
 }

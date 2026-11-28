@@ -1,110 +1,158 @@
-import { useEffect, useRef } from 'react'
-import { useStore } from '../state/store'
-import { t } from '../i18n/translations'
-import { formatMoney, formatPercent } from '../utils/format'
-import {
-  expensesByCategory, inMonth, netAmount, savingsRate, totalExpenses, totalIncome,
-} from '../utils/calculations'
+import type { Page } from '../types';
+import { usePlanner } from '../state/store';
+import { categoryBudgets, categoryOf, monthly, sumBy, totalAmount, worth } from '../utils/calculations';
+import { BillAlertList } from './BillsTracker';
+import { Cards, Panel, useUI } from './ui';
 
-function BarChart({ income, expenses }: { income: number; expenses: number }) {
-  const { state } = useStore()
-  const currency = state.settings.currency ?? 'USD'
-  const ref = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const canvas = ref.current
-    if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-    const max = Math.max(income, expenses, 1)
-    ctx.clearRect(0, 0, canvas.width, canvas.height)
-    const bars = [
-      { label: 'Income', value: income, color: '#0F4C5C' },
-      { label: 'Expenses', value: expenses, color: '#E9C46A' },
-    ]
-    bars.forEach((bar, i) => {
-      const x = 30 + i * 130
-      const h = (bar.value / max) * 140
-      ctx.fillStyle = bar.color
-      ctx.fillRect(x, 170 - h, 90, h)
-      ctx.fillStyle = '#1c2b2e'
-      ctx.font = '13px sans-serif'
-      ctx.fillText(bar.label, x, 190)
-      ctx.fillText(formatMoney(bar.value, currency), x, 155 - h)
-    })
-  }, [income, expenses, currency])
-  return <canvas ref={ref} width={300} height={200} aria-label="Cash flow chart" />
-}
+const colors = ['#0F4C5C', '#D5A943', '#477E74', '#7679A0', '#A45446', '#8CA399'];
+type Navigate = (page: Page, addTransaction?: boolean) => void;
 
-function DonutChart({ data }: { data: { category: string; amount: number }[] }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const canvas = ref.current
-    if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-    const total = data.reduce((s, d) => s + d.amount, 0) || 1
-    const colors = ['#0F4C5C', '#E9C46A', '#1a6a7d', '#c9a227', '#5f7377', '#8a6d00']
-    let start = -Math.PI / 2
-    ctx.clearRect(0, 0, canvas.width, canvas.height)
-    data.forEach((d, i) => {
-      const angle = (d.amount / total) * Math.PI * 2
-      ctx.beginPath()
-      ctx.moveTo(110, 100)
-      ctx.arc(110, 100, 85, start, start + angle)
-      ctx.closePath()
-      ctx.fillStyle = colors[i % colors.length]
-      ctx.fill()
-      start += angle
-    })
-    ctx.beginPath()
-    ctx.arc(110, 100, 48, 0, Math.PI * 2)
-    ctx.fillStyle = '#fff'
-    ctx.fill()
-  }, [data])
-  return <canvas ref={ref} width={220} height={200} aria-label="Spending by category chart" />
-}
-
-export default function Dashboard() {
-  const { state } = useStore()
-  const currency = state.settings.currency ?? 'USD'
-  const lang = state.settings.language
-  const monthTx = inMonth(state.transactions, state.month)
-  const income = totalIncome(monthTx)
-  const expenses = totalExpenses(monthTx)
-  const net = netAmount(monthTx)
-  const rate = savingsRate(monthTx)
-  const byCategory = expensesByCategory(monthTx)
-
+function CashFlow({ values }: { values: [string, number, string][] }) {
+  const { t, money } = useUI();
+  const maximum = Math.max(...values.map(([, value]) => Math.abs(value)));
+  if (!maximum) return <p className="sub">{t('Record a transaction to see your cash flow.')}</p>;
   return (
-    <div>
-      <h2 className="page-title">{t(lang, 'dashboard')}</h2>
-      <div className="kpi-grid">
-        <div className="kpi"><div className="label">{t(lang, 'income')}</div><div className="value">{formatMoney(income, currency)}</div></div>
-        <div className="kpi"><div className="label">{t(lang, 'expenses')}</div><div className="value">{formatMoney(expenses, currency)}</div></div>
-        <div className="kpi gold"><div className="label">{t(lang, 'net')}</div><div className="value">{formatMoney(net, currency)}</div></div>
-        <div className="kpi"><div className="label">{t(lang, 'savingsRate')}</div><div className="value">{formatPercent(rate)}</div></div>
-      </div>
-      <div className="grid-2">
-        <div className="card">
-          <h3>{t(lang, 'cashFlow')}</h3>
-          <BarChart income={income} expenses={expenses} />
+    <div className="cashflow">
+      {values.map(([label, value, color]) => (
+        <div key={label}>
+          <div className="cash-label">
+            <span>{t(label)}</span>
+            <b className="money">{money(value)}</b>
+          </div>
+          <div className="cash-track" aria-hidden="true">
+            <span style={{ background: color, width: (Math.abs(value) / maximum) * 100 + '%' }} />
+          </div>
         </div>
-        <div className="card">
-          <h3>{t(lang, 'spendingByCategory')}</h3>
-          <DonutChart data={byCategory} />
-          <ul>
-            {byCategory.map((d) => (
-              <li key={d.category}>{d.category}: {formatMoney(d.amount, currency)}</li>
-            ))}
-          </ul>
-        </div>
-      </div>
-      <div className="card">
-        <h3>{t(lang, 'billsTracker')}</h3>
-        <p className="muted">
-          {state.bills.filter((b) => !b.paid).length} {t(lang, 'unpaid')} · {state.bills.filter((b) => b.paid).length} {t(lang, 'paid')}
-        </p>
-      </div>
+      ))}
     </div>
-  )
+  );
+}
+
+function SpendingChart({ values, expenses }: { values: { name: string; actual: number }[]; expenses: number }) {
+  const { t, money } = useUI();
+  if (!expenses) return <p className="sub">{t('Record an expense to see the category breakdown.')}</p>;
+  const sorted = values.filter((entry) => entry.actual > 0);
+  const visible =
+    sorted.length <= colors.length
+      ? sorted
+      : [
+          ...sorted.slice(0, colors.length - 1),
+          { name: 'Other categories', actual: sumBy(sorted.slice(colors.length - 1), (item) => item.actual) },
+        ];
+  let offset = 0;
+  const segments = visible.map(({ actual }, index) => {
+    const start = offset;
+    offset += (actual / expenses) * 100;
+    return colors[index] + ' ' + start + '% ' + (index === visible.length - 1 ? 100 : offset) + '%';
+  });
+  return (
+    <div className="chart-layout">
+      <div className="donut" style={{ background: 'conic-gradient(' + segments.join(',') + ')' }} aria-hidden="true">
+        <div className="donut-center">
+          <span className="sub">{t('Spent')}</span>
+          <strong>{money(expenses)}</strong>
+        </div>
+      </div>
+      <ul className="legend">
+        {visible.map(({ name, actual }, index) => (
+          <li key={index}>
+            <span className="swatch" style={{ background: colors[index] }} />
+            <span>{t(name)}</span>
+            <strong>{money(actual)}</strong>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function Dashboard({ navigate }: { navigate: Navigate }) {
+  const { data } = usePlanner();
+  const { t, money, month, date, percent } = useUI();
+  const { income, expenses, net, savingsRate, entries } = monthly(data);
+  const link = (label: string, page: Page) => (
+    <button className="btn small" onClick={() => navigate(page)}>
+      {t(label)}
+    </button>
+  );
+  return (
+    <>
+      <div className="hero">
+        <div>
+          <div className="kicker">{month(data.month)}</div>
+          <h1>{t('Budget overview')}</h1>
+          <p>{t('Track your cash flow, bills, and savings in one place.')}</p>
+        </div>
+        <button className="btn gold" onClick={() => navigate('transactions', true)}>
+          + {t('Add: {item}', { item: t('Transaction') })}
+        </button>
+      </div>
+      <Cards
+        items={[
+          { label: t('Income'), value: money(income) },
+          { label: t('Expenses'), value: money(expenses) },
+          { label: t('Net'), value: money(net) },
+          {
+            label: t('Savings rate'),
+            value: savingsRate === null ? '—' : percent(savingsRate, 2),
+            detail: t('Net ÷ income'),
+            accent: true,
+          },
+        ]}
+      />
+      <div className="dashboard-grid">
+        <div className="split">
+          <Panel title={t('Monthly cash flow')}>
+            <CashFlow
+              values={[
+                ['Income', income, colors[0]],
+                ['Expenses', expenses, colors[1]],
+                ['Net', net, net < 0 ? colors[4] : colors[2]],
+              ]}
+            />
+          </Panel>
+          <Panel title={t('Spending by category')} action={link('View budget', 'budgets')}>
+            <SpendingChart values={categoryBudgets(data, entries)} expenses={expenses} />
+          </Panel>
+        </div>
+        <div className="split">
+          <Panel title={t('Upcoming bills')} action={link('View bills', 'bills')}>
+            <BillAlertList limit={4} />
+          </Panel>
+          <Panel title={t('Recent transactions')} action={link('View all', 'transactions')}>
+            {entries.length ? (
+              entries.slice(0, 3).map((item) => (
+                <div className="row" key={item.id}>
+                  <div>
+                    <strong>{item.name}</strong>
+                    <div className="sub">
+                      {date(item.date)} · {t(categoryOf(item))}
+                    </div>
+                  </div>
+                  <b className={item.type === 'Income' ? 'money good' : 'money'}>
+                    {item.type === 'Income' ? '+' : '−'}
+                    {money(item.amount)}
+                  </b>
+                </div>
+              ))
+            ) : (
+              <p className="sub">{t('No transactions recorded for this month.')}</p>
+            )}
+          </Panel>
+        </div>
+        <Cards
+          items={[
+            { label: t('Subscriptions'), value: money(totalAmount(data.subscriptions)), detail: t('Per month') },
+            { label: t('Debt remaining'), value: money(totalAmount(data.debts)) },
+            {
+              label: t('Savings Goals'),
+              value: money(totalAmount(data.goals)),
+              detail: t('of {total}', { total: money(sumBy(data.goals, (goal) => goal.target)) }),
+            },
+            { label: t('Net Worth'), value: money(worth(data).netWorth), detail: t('Assets less liabilities') },
+          ]}
+        />
+      </div>
+    </>
+  );
 }

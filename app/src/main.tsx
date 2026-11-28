@@ -1,22 +1,12 @@
-import React from 'react'
-import ReactDOM from 'react-dom/client'
-import App from './App'
-import ErrorBoundary from './components/ErrorBoundary'
-import { StoreProvider } from './state/store'
-import { RatesProvider } from './state/rates'
-import { InflationProvider } from './state/inflation'
-import './styles.css'
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App';
+import './styles.css';
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <ErrorBoundary>
-      <StoreProvider>
-        <RatesProvider>
-          <InflationProvider>
-            <App />
-          </InflationProvider>
-        </RatesProvider>
-      </StoreProvider>
-    </ErrorBoundary>
-  </React.StrictMode>,
-)
+const root = document.getElementById('root');
+if (!root) throw new Error('Missing app root');
+createRoot(root).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);

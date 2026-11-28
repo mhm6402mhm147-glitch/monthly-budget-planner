@@ -1,42 +1,71 @@
-import { useStore } from '../state/store'
-import { t } from '../i18n/translations'
-import { formatMoney } from '../utils/format'
-import { inMonth, toUsdCents, fromUsdCents } from '../utils/calculations'
+import { usePlanner } from '../state/store';
+import type { CategoryBudget } from '../types';
+import { categoryBudgets, monthly, progress, sumBy } from '../utils/calculations';
+import { useRecordEditor, type Field } from './RecordEditor';
+import { Cards, Heading, Panel, Progress, Table, useUI } from './ui';
 
-export default function CategoryBudgets() {
-  const { state } = useStore()
-  const currency = state.settings.currency ?? 'USD'
-  const lang = state.settings.language
+const fields: Field<CategoryBudget>[] = [
+  { key: 'name', label: 'Category' },
+  { key: 'amount', label: 'Monthly limit ($)', kind: 'money' },
+];
 
-  const spentByCategory = new Map<string, number>()
-  for (const tx of inMonth(state.transactions, state.month)) {
-    if (tx.type !== 'Expense') continue
-    spentByCategory.set(tx.category, (spentByCategory.get(tx.category) ?? 0) + toUsdCents(tx.amount))
-  }
-  for (const [k, v] of spentByCategory) spentByCategory.set(k, fromUsdCents(v))
+export function CategoryBudgets() {
+  const { data } = usePlanner();
+  const { t, money, month } = useUI();
+  const editor = useRecordEditor('budgets', 'Category');
+  const categories = categoryBudgets(data);
+  const planned = sumBy(categories, (row) => row.budget?.amount ?? 0);
+  const spent = monthly(data).expenses;
+  const defaults = { id: '', name: '', amount: 0, month: data.month };
 
   return (
-    <div>
-      <h2 className="page-title">{t(lang, 'categoryBudgets')}</h2>
-      {state.budgets.map((b) => {
-        const spent = spentByCategory.get(b.name) ?? 0
-        // Floored at 0: a negative spent (hostile row) gave a negative bar width.
-        const pct = b.amount > 0 ? Math.min(100, Math.max(0, (spent / b.amount) * 100)) : 0
-        return (
-          <div className="card" key={b.id}>
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <strong>{b.name}</strong>
-              <span>{formatMoney(spent, currency)} / {formatMoney(b.amount, currency)}</span>
-            </div>
-            <div className="progress" style={{ marginTop: 8 }}>
-              <div style={{ width: `${pct}%` }} />
-            </div>
-            <p className="muted" style={{ marginBottom: 0 }}>
-              {t(lang, 'spent')}: {formatMoney(spent, currency)} · {t(lang, 'planned')}: {formatMoney(b.amount, currency)} · {t(lang, 'left')}: {formatMoney(Math.max(0, b.amount - spent), currency)}
-            </p>
-          </div>
-        )
+    <>
+      <Heading
+        title={t('Remaining Budget')}
+        detail={month(data.month) + ' · ' + t('Category limits and actual spending')}
+      />
+      <Cards
+        items={[
+          { label: t('Planned'), value: money(planned) },
+          { label: t('Spent'), value: money(spent) },
+          { label: t('Remaining Budget'), value: money(planned - spent), accent: true },
+        ]}
+      />
+      <Panel title={t('Budget categories')} action={editor.add(defaults)}>
+        <Table
+          columns={['Category', 'Planned', 'Spent', 'Remaining', 'Actions'].map((label) => t(label))}
+          rows={categories.map(({ budget, name, actual }) => ({
+            id: name,
+            cells: [
+              <>
+                <b>{t(name)}</b>
+                <Progress value={budget?.amount ? progress(actual, budget.amount) : actual > 0 ? 1.01 : 0} />
+              </>,
+              budget ? money(budget.amount) : '—',
+              money(actual),
+              budget ? <b className={budget.amount < actual ? 'bad' : 'good'}>{money(budget.amount - actual)}</b> : '—',
+              budget ? (
+                editor.actions(budget)
+              ) : (
+                <button className="btn small" onClick={() => editor.create({ ...defaults, name })}>
+                  {t('Set limit')}
+                </button>
+              ),
+            ],
+          }))}
+        />
+      </Panel>
+      {editor.editor(fields, {
+        validate: (entry) =>
+          data.budgets.some(
+            (item) =>
+              item.month === entry.month &&
+              item.id !== entry.id &&
+              item.name.toLowerCase() === entry.name.toLowerCase(),
+          )
+            ? t('A category with this name already exists for this month.')
+            : undefined,
       })}
-    </div>
-  )
+    </>
+  );
 }

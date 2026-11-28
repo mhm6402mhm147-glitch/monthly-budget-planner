@@ -1,0 +1,532 @@
+{
+  "types": {
+    "Personal": [
+      "Emergency fund",
+      "Insurance renewals",
+      "Annual expenses",
+      "Retirement contributions",
+      "Personal documents"
+    ],
+    "Business": [
+      "Sales invoices",
+      "Supplier bills",
+      "Payroll register",
+      "Inventory costs",
+      "Cash flow forecast",
+      "Capital assets",
+      "Quarterly close"
+    ],
+    "Freelancer": [
+      "Client invoices",
+      "Projects and retainers",
+      "Billable hours",
+      "Deductible expenses",
+      "Estimated tax payments",
+      "Late payments"
+    ],
+    "Student": [
+      "Tuition and fees",
+      "Scholarships and grants",
+      "Student loans",
+      "Books and supplies",
+      "Housing and transport"
+    ],
+    "Household/Family": [
+      "Shared expenses",
+      "Family contributions",
+      "Childcare and education",
+      "Utility renewals",
+      "Home maintenance",
+      "Family sinking funds"
+    ],
+    "Taxes & Accountancy": [
+      "Tax filing calendar",
+      "Sales tax and GST register",
+      "Withholding register",
+      "Deduction evidence",
+      "Bank reconciliation",
+      "Fixed assets and depreciation",
+      "Year-end working papers"
+    ]
+  },
+  "tax": {
+    "US": {
+      "name": "United States",
+      "authority": "IRS",
+      "url": "https://www.irs.gov/filing/federal-income-tax-rates-and-brackets",
+      "sections": [
+        "Federal estimated tax",
+        "State income tax",
+        "Sales and use tax"
+      ],
+      "regions": "AL,AK,AZ,AR,CA,CO,CT,DE,DC,FL,GA,HI,ID,IL,IN,IA,KS,KY,LA,ME,MD,MA,MI,MN,MS,MO,MT,NE,NV,NH,NJ,NM,NY,NC,ND,OH,OK,OR,PA,RI,SC,SD,TN,TX,UT,VT,VA,WA,WV,WI,WY",
+      "sourceRules": [
+        {
+          "label": "California statewide sales and use tax (excludes district tax)",
+          "url": "https://cdtfa.ca.gov/taxes-and-fees/applying-tax-sales-purchases-faq.htm",
+          "pattern": "current standard California statewide sales and use tax rate is\\s+(\\d+(?:\\.\\d+)?)\\s*(?:%|percent)",
+          "regions": [
+            "CA",
+            "California"
+          ]
+        }
+      ]
+    },
+    "GB": {
+      "name": "United Kingdom",
+      "authority": "HMRC",
+      "url": "https://www.gov.uk/vat-rates",
+      "sections": [
+        "VAT register",
+        "Self Assessment",
+        "PAYE and National Insurance"
+      ],
+      "regions": "England,Scotland,Wales,Northern Ireland",
+      "feed": "https://www.gov.uk/api/content/vat-rates"
+    },
+    "AU": {
+      "name": "Australia",
+      "authority": "ATO",
+      "url": "https://www.ato.gov.au/businesses-and-organisations/gst-excise-and-indirect-taxes/gst",
+      "sections": [
+        "GST and BAS",
+        "PAYG instalments",
+        "Superannuation",
+        "State payroll tax"
+      ],
+      "regions": "ACT,NSW,NT,QLD,SA,TAS,VIC,WA",
+      "sourceRules": [
+        {
+          "label": "Australian GST",
+          "url": "https://www.ato.gov.au/businesses-and-organisations/gst-excise-and-indirect-taxes/gst/how-gst-works",
+          "pattern": "GST\\) is a broad[-‑]based tax of\\s+(\\d+(?:\\.\\d+)?)\\s*%"
+        }
+      ]
+    },
+    "CA": {
+      "name": "Canada",
+      "authority": "CRA",
+      "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-which-rate.html",
+      "sections": [
+        "GST and HST",
+        "Provincial sales tax",
+        "Income tax instalments"
+      ],
+      "regions": "AB,BC,MB,NB,NL,NS,NT,NU,ON,PE,QC,SK,YT",
+      "sourceRules": [
+        {
+          "label": "Canadian federal GST (non-HST example, excludes provincial tax)",
+          "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-which-rate.html",
+          "pattern": "charges GST of\\s+(\\d+(?:\\.\\d+)?)\\s*%",
+          "regions": [
+            "AB",
+            "BC",
+            "MB",
+            "NT",
+            "NU",
+            "QC",
+            "SK",
+            "YT",
+            "Alberta",
+            "British Columbia",
+            "Manitoba",
+            "Quebec",
+            "Saskatchewan",
+            "Yukon"
+          ]
+        },
+        {
+          "label": "Ontario HST",
+          "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-which-rate.html",
+          "pattern": "charges\\s+(\\d+(?:\\.\\d+)?)\\s*%\\s*HST on the sale because the place of supply is Ontario",
+          "regions": [
+            "ON",
+            "Ontario"
+          ]
+        }
+      ]
+    },
+    "PK": {
+      "name": "Pakistan",
+      "authority": "FBR",
+      "url": "https://www.fbr.gov.pk/",
+      "sections": [
+        "FBR income tax",
+        "Federal sales tax",
+        "Provincial services sales tax",
+        "Withholding statements"
+      ],
+      "regions": "Punjab,Sindh,Khyber Pakhtunkhwa,Balochistan,Islamabad,Gilgit-Baltistan,Azad Jammu and Kashmir"
+    },
+    "IN": {
+      "name": "India",
+      "authority": "CBIC",
+      "url": "https://cbic-gst.gov.in/gst-goods-services-rates.html",
+      "sections": [
+        "CGST and SGST",
+        "IGST",
+        "TDS and TCS",
+        "Advance income tax"
+      ],
+      "regions": "Andhra Pradesh,Arunachal Pradesh,Assam,Bihar,Chhattisgarh,Delhi,Goa,Gujarat,Haryana,Himachal Pradesh,Jammu and Kashmir,Jharkhand,Karnataka,Kerala,Ladakh,Madhya Pradesh,Maharashtra,Manipur,Meghalaya,Mizoram,Nagaland,Odisha,Punjab,Rajasthan,Sikkim,Tamil Nadu,Telangana,Tripura,Uttar Pradesh,Uttarakhand,West Bengal"
+    },
+    "DE": {
+      "name": "Germany",
+      "authority": "BZSt",
+      "url": "https://www.bzst.de/",
+      "sections": [
+        "Umsatzsteuer",
+        "Einkommensteuer",
+        "Trade tax"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    },
+    "FR": {
+      "name": "France",
+      "authority": "DGFiP",
+      "url": "https://www.impots.gouv.fr/",
+      "sections": [
+        "TVA",
+        "Income tax",
+        "Social contributions"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    },
+    "ES": {
+      "name": "Spain",
+      "authority": "Agencia Tributaria",
+      "url": "https://sede.agenciatributaria.gob.es/",
+      "sections": [
+        "IVA",
+        "IRPF",
+        "Regional obligations"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    },
+    "IT": {
+      "name": "Italy",
+      "authority": "Agenzia delle Entrate",
+      "url": "https://www.agenziaentrate.gov.it/",
+      "sections": [
+        "IVA",
+        "IRPEF",
+        "Regional obligations"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    },
+    "NL": {
+      "name": "Netherlands",
+      "authority": "Belastingdienst",
+      "url": "https://www.belastingdienst.nl/",
+      "sections": [
+        "BTW",
+        "Income tax",
+        "Payroll tax"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    },
+    "BE": {
+      "name": "Belgium",
+      "authority": "FPS Finance",
+      "url": "https://finance.belgium.be/",
+      "sections": [
+        "VAT",
+        "Income tax"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    },
+    "PT": {
+      "name": "Portugal",
+      "authority": "Autoridade Tributária",
+      "url": "https://www.portaldasfinancas.gov.pt/",
+      "sections": [
+        "IVA",
+        "IRS",
+        "IRC"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    },
+    "IE": {
+      "name": "Ireland",
+      "authority": "Revenue",
+      "url": "https://www.revenue.ie/",
+      "sections": [
+        "VAT",
+        "PAYE",
+        "Self Assessment"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    },
+    "AT": {
+      "name": "Austria",
+      "authority": "BMF",
+      "url": "https://www.bmf.gv.at/",
+      "sections": [
+        "VAT",
+        "Income tax"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    },
+    "CH": {
+      "name": "Switzerland",
+      "authority": "FTA",
+      "url": "https://www.estv.admin.ch/",
+      "sections": [
+        "VAT",
+        "Cantonal tax",
+        "Federal direct tax"
+      ]
+    },
+    "SE": {
+      "name": "Sweden",
+      "authority": "Skatteverket",
+      "url": "https://www.skatteverket.se/",
+      "sections": [
+        "VAT",
+        "Preliminary tax"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    },
+    "NO": {
+      "name": "Norway",
+      "authority": "Skatteetaten",
+      "url": "https://www.skatteetaten.no/",
+      "sections": [
+        "VAT",
+        "Advance tax"
+      ]
+    },
+    "DK": {
+      "name": "Denmark",
+      "authority": "Skattestyrelsen",
+      "url": "https://skat.dk/",
+      "sections": [
+        "VAT",
+        "Income tax"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    },
+    "PL": {
+      "name": "Poland",
+      "authority": "Ministry of Finance",
+      "url": "https://www.podatki.gov.pl/",
+      "sections": [
+        "VAT",
+        "PIT",
+        "CIT"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    },
+    "NZ": {
+      "name": "New Zealand",
+      "authority": "Inland Revenue",
+      "url": "https://www.ird.govt.nz/",
+      "sections": [
+        "GST",
+        "Provisional tax"
+      ]
+    },
+    "AE": {
+      "name": "United Arab Emirates",
+      "authority": "FTA",
+      "url": "https://tax.gov.ae/",
+      "sections": [
+        "VAT",
+        "Corporate tax",
+        "Excise tax"
+      ]
+    },
+    "SA": {
+      "name": "Saudi Arabia",
+      "authority": "ZATCA",
+      "url": "https://zatca.gov.sa/",
+      "sections": [
+        "VAT",
+        "Zakat and income tax",
+        "E-invoicing"
+      ]
+    },
+    "CN": {
+      "name": "China",
+      "authority": "State Taxation Administration",
+      "url": "https://www.chinatax.gov.cn/",
+      "sections": [
+        "VAT",
+        "Individual income tax"
+      ]
+    },
+    "JP": {
+      "name": "Japan",
+      "authority": "National Tax Agency",
+      "url": "https://www.nta.go.jp/",
+      "sections": [
+        "Consumption tax",
+        "Income tax"
+      ]
+    },
+    "KR": {
+      "name": "South Korea",
+      "authority": "National Tax Service",
+      "url": "https://www.nts.go.kr/",
+      "sections": [
+        "VAT",
+        "Income tax"
+      ]
+    },
+    "SG": {
+      "name": "Singapore",
+      "authority": "IRAS",
+      "url": "https://www.iras.gov.sg/",
+      "sections": [
+        "GST",
+        "Estimated chargeable income"
+      ]
+    },
+    "BR": {
+      "name": "Brazil",
+      "authority": "Receita Federal",
+      "url": "https://www.gov.br/receitafederal/",
+      "sections": [
+        "Federal tax",
+        "State tax",
+        "Municipal services tax"
+      ]
+    },
+    "MX": {
+      "name": "Mexico",
+      "authority": "SAT",
+      "url": "https://www.sat.gob.mx/",
+      "sections": [
+        "IVA",
+        "ISR",
+        "Electronic invoices"
+      ]
+    },
+    "ZA": {
+      "name": "South Africa",
+      "authority": "SARS",
+      "url": "https://www.sars.gov.za/",
+      "sections": [
+        "VAT",
+        "Provisional tax",
+        "PAYE"
+      ]
+    },
+    "NG": {
+      "name": "Nigeria",
+      "authority": "Nigeria Revenue Service",
+      "url": "https://www.nrs.gov.ng/",
+      "sections": [
+        "VAT",
+        "Income tax",
+        "Withholding tax"
+      ]
+    },
+    "KE": {
+      "name": "Kenya",
+      "authority": "KRA",
+      "url": "https://www.kra.go.ke/",
+      "sections": [
+        "VAT",
+        "Income tax",
+        "PAYE"
+      ]
+    },
+    "BD": {
+      "name": "Bangladesh",
+      "authority": "NBR",
+      "url": "https://nbr.gov.bd/",
+      "sections": [
+        "VAT",
+        "Income tax",
+        "Withholding tax"
+      ]
+    },
+    "TR": {
+      "name": "Türkiye",
+      "authority": "Revenue Administration",
+      "url": "https://www.gib.gov.tr/",
+      "sections": [
+        "VAT",
+        "Income tax"
+      ]
+    },
+    "FI": {
+      "name": "Finland",
+      "authority": "Finnish Tax Administration",
+      "url": "https://www.vero.fi/en/",
+      "sections": [
+        "VAT",
+        "Income tax",
+        "Withholding tax"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    },
+    "GR": {
+      "name": "Greece",
+      "authority": "AADE",
+      "url": "https://www.aade.gr/",
+      "sections": [
+        "VAT",
+        "Income tax",
+        "Withholding tax"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    },
+    "CZ": {
+      "name": "Czechia",
+      "authority": "Financial Administration",
+      "url": "https://financnisprava.gov.cz/",
+      "sections": [
+        "VAT",
+        "Income tax",
+        "Withholding tax"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    },
+    "RO": {
+      "name": "Romania",
+      "authority": "ANAF",
+      "url": "https://www.anaf.ro/",
+      "sections": [
+        "VAT",
+        "Income tax",
+        "Withholding tax"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    },
+    "HU": {
+      "name": "Hungary",
+      "authority": "NAV",
+      "url": "https://nav.gov.hu/",
+      "sections": [
+        "VAT",
+        "Income tax",
+        "Withholding tax"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    },
+    "SK": {
+      "name": "Slovakia",
+      "authority": "Financial Administration",
+      "url": "https://www.financnasprava.sk/",
+      "sections": [
+        "VAT",
+        "Income tax",
+        "Withholding tax"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    },
+    "HR": {
+      "name": "Croatia",
+      "authority": "Tax Administration",
+      "url": "https://porezna-uprava.gov.hr/",
+      "sections": [
+        "VAT",
+        "Income tax",
+        "Withholding tax"
+      ],
+      "euVat": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm"
+    }
+  }
+}

@@ -1,153 +1,79 @@
-import type { AppState, Transaction } from '../types'
-import { isValidDay, MAX_AMOUNT, safeMoney } from './validation'
+import type { Paycheck, PlannerState, RecurringCharge, Transaction } from '../types';
+import { localDate } from './format';
 
-/**
- * Integer USD-cents money handling.
- * Amounts are stored in dollars in state, but every sum is done in
- * integer cents (Math.round(amount * 100)) and converted back, so
- * 0.1 + 0.2 style float errors can never creep into a total.
- * Non-finite / out-of-range amounts (corrupt storage) contribute 0
- * instead of poisoning a total with NaN or Infinity.
- */
-export function toUsdCents(amountUsd: number): number {
-  if (typeof amountUsd !== 'number' || !Number.isFinite(amountUsd)) return 0
-  if (Math.abs(amountUsd) > MAX_AMOUNT) return 0
-  const cents = Math.round(amountUsd * 100)
-  return cents === 0 ? 0 : cents // normalise -0 to 0
+export const sumBy = <T>(rows: readonly T[], value: (entry: T) => number) =>
+  rows.reduce((total, entry) => total + value(entry), 0);
+export const totalAmount = (rows: readonly { amount: number }[]) => sumBy(rows, (row) => row.amount);
+export const inMonth = <T extends { date: string }>(rows: readonly T[], month: string) =>
+  rows.filter((item) => item.date.slice(0, 7) === month);
+export const progress = (amount: number, target: number) => (target ? amount / target : 0);
+export const categoryOf = (entry: Transaction) =>
+  entry.type === 'Income' ? 'Income' : entry.category || 'Uncategorized';
+
+export function monthly(state: PlannerState) {
+  const entries = inMonth(state.transactions, state.month).sort((a, b) => b.date.localeCompare(a.date));
+  const income = totalAmount(entries.filter((entry) => entry.type === 'Income'));
+  const expenses = totalAmount(entries.filter((entry) => entry.type === 'Expense'));
+  const net = income - expenses;
+  return { entries, income, expenses, net, savingsRate: income ? net / income : null };
 }
 
-export function fromUsdCents(cents: number): number {
-  // Total: BigInt / Symbol / strings used to throw TypeError here
-  // (cents / 100 coerces). Non-numbers and non-finite values are 0.
-  if (typeof cents !== 'number' || !Number.isFinite(cents)) return 0
-  const v = cents / 100
-  return v === 0 ? 0 : v
-}
-
-function sumCents(transactions: Transaction[], type?: Transaction['type']): number {
-  return transactions
-    .filter((t) => !type || t.type === type)
-    .reduce((sum, t) => sum + toUsdCents(t.amount), 0)
-}
-
-export function totalIncome(transactions: Transaction[]): number {
-  return fromUsdCents(sumCents(transactions, 'Income'))
-}
-
-export function totalExpenses(transactions: Transaction[]): number {
-  return fromUsdCents(sumCents(transactions, 'Expense'))
-}
-
-export function inMonth(transactions: Transaction[], month: string): Transaction[] {
-  return transactions.filter((t) => (t.month ?? '2026-11') === month)
-}
-
-export function netAmount(transactions: Transaction[]): number {
-  return totalIncome(transactions) - totalExpenses(transactions)
-}
-
-export function savingsRate(transactions: Transaction[]): number {
-  const income = totalIncome(transactions)
-  if (income === 0) return 0
-  return (netAmount(transactions) / income) * 100
-}
-
-export function remainingBudget(state: AppState): number {
-  return netAmount(state.transactions)
-}
-
-export function expensesByCategory(transactions: Transaction[]): { category: string; amount: number }[] {
-  const map = new Map<string, number>()
-  for (const t of transactions) {
-    if (t.type !== 'Expense') continue
-    map.set(t.category, (map.get(t.category) ?? 0) + toUsdCents(t.amount))
+export function categoryBudgets(state: PlannerState, entries = monthly(state).entries) {
+  const categories = new Map(
+    state.budgets
+      .filter((entry) => entry.month === state.month)
+      .map((entry) => [entry.name, { name: entry.name, budget: entry, actual: 0 }]),
+  );
+  const unplanned = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.type !== 'Expense') continue;
+    const name = categoryOf(entry);
+    const category = categories.get(name);
+    if (category) category.actual += entry.amount;
+    else unplanned.set(name, (unplanned.get(name) ?? 0) + entry.amount);
   }
-  return [...map.entries()]
-    .map(([category, cents]) => ({ category, amount: fromUsdCents(cents) }))
-    .sort((a, b) => b.amount - a.amount)
+  return [
+    ...categories.values(),
+    ...Array.from(unplanned, ([name, actual]) => ({ name, actual, budget: undefined })),
+  ].sort((a, b) => b.actual - a.actual || a.name.localeCompare(b.name));
 }
 
-export function subscriptionsMonthlyTotal(amounts: { amount: number; cycle: string }[]): number {
-  return amounts.reduce(
-    (sum, s) => sum + (s.cycle === 'Yearly' ? safeMoney(s.amount) / 12 : safeMoney(s.amount)),
-    0,
-  )
+export function worth(state: PlannerState) {
+  const assets = totalAmount(state.assets.filter((entry) => entry.type === 'Asset'));
+  const liabilities =
+    totalAmount(state.assets.filter((entry) => entry.type === 'Liability')) + totalAmount(state.debts);
+  return { assets, liabilities, netWorth: assets - liabilities };
 }
 
-export function debtRemainingTotal(debts: { remaining: number }[]): number {
-  return debts.reduce((sum, d) => sum + safeMoney(d.remaining), 0)
+export const allocated = (entry: Paycheck) => entry.essentials + entry.savings + entry.other;
+export const challengeWeeks = Array.from({ length: 52 }, (_, index) => index + 1);
+export const weekAmount = (week: number) => week * 100;
+export const challengeTarget = sumBy(challengeWeeks, weekAmount);
+export const billKey = (id: string, month: string) => month + '/' + id;
+export const billPaid = (state: PlannerState, id: string, month = state.month) => !!state.paidBills[billKey(id, month)];
+
+export function dueDate(day: number, month: string) {
+  const [year, monthNumber] = month.split('-').map(Number);
+  const lastDay = new Date(year, monthNumber, 0).getDate();
+  return month + '-' + String(Math.min(day, lastDay)).padStart(2, '0');
 }
 
-export function savingsTotal(goals: { saved: number; target: number }[]): {
-  saved: number
-  target: number
-} {
-  return {
-    saved: goals.reduce((s, g) => s + safeMoney(g.saved), 0),
-    target: goals.reduce((s, g) => s + safeMoney(g.target), 0),
-  }
+export function daysBetween(today: string, due: string) {
+  return (Date.parse(due + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86_400_000;
 }
 
-export function netWorthTotal(assets: { amount: number; kind: string }[]): number {
-  return assets.reduce(
-    (sum, a) => sum + (a.kind === 'Asset' ? safeMoney(a.amount) : -safeMoney(a.amount)),
-    0,
-  )
-}
-
-export function challengeTarget(weeks: { amount: number }[]): number {
-  return weeks.reduce((s, w) => s + safeMoney(w.amount), 0)
-}
-
-export function challengeSaved(weeks: { amount: number; done: boolean }[]): number {
-  return weeks.filter((w) => w.done).reduce((s, w) => s + safeMoney(w.amount), 0)
-}
-
-/** --- Analytics helpers (used by the Analytics tab) --- */
-
-/** Expense total per day of month (1..daysInMonth), USD.
- *  Only real days count: "32", "00", "abc" and "" are ignored, so
- *  this and averageDailySpend can never disagree about elapsed days. */
-export function expensesByDay(transactions: Transaction[], daysInMonth = 30): number[] {
-  // Sum in integer cents, exactly like totalExpenses: the old raw
-  // `t.amount` accumulation NaN-poisoned the array on one bad row and
-  // drifted from the totals on sub-cent amounts (0.005 showed as
-  // 0.005 here but 0.01 in totalExpenses).
-  const cents = Array.from({ length: daysInMonth }, () => 0)
-  for (const t of transactions) {
-    if (t.type !== 'Expense') continue
-    if (!isValidDay(t.date, t.month ?? '2026-11')) continue
-    const day = parseInt(t.date, 10)
-    if (day >= 1 && day <= daysInMonth) cents[day - 1] += toUsdCents(t.amount)
-  }
-  return cents.map(fromUsdCents)
-}
-
-/** Average daily expense, using the latest day that has a transaction.
- *  Only real days of the transaction's month count as elapsed days:
- *  "15xyz" used to count as day 15 and "31" counted in February.
- *  The numerator is the sum of the same valid-day rows, so
- *  avg × elapsedDays always equals sum(expensesByDay) — the old code
- *  divided the FULL total (including invalid-date rows) by the
- *  valid-day count, which overstated the daily burn. */
-export function averageDailySpend(transactions: Transaction[]): { avg: number; elapsedDays: number } {
-  const valid = transactions.filter(
-    (t) => t.type === 'Expense' && isValidDay(t.date, t.month ?? '2026-11'),
-  )
-  const expenseDays = valid.map((t) => parseInt(t.date, 10))
-  const elapsedDays = expenseDays.length ? Math.max(...expenseDays) : 0
-  const totalCents = valid.reduce((s, t) => s + toUsdCents(t.amount), 0)
-  const avg = elapsedDays > 0 ? fromUsdCents(totalCents) / elapsedDays : 0
-  return { avg, elapsedDays }
-}
-
-/** Projected month-end spend: average daily spend × days in month. */
-export function projectedMonthEnd(transactions: Transaction[], daysInMonth = 30): number {
-  return averageDailySpend(transactions).avg * daysInMonth
-}
-
-/** Top expense category, or null when there are no expenses. */
-export function topCategory(transactions: Transaction[]): { category: string; amount: number } | null {
-  const byCat = expensesByCategory(transactions)
-  return byCat.length ? byCat[0] : null
+export function billAlerts(state: PlannerState, today = localDate()) {
+  const current = today.slice(0, 7);
+  const [year, month] = current.split('-').map(Number);
+  const next = localDate(new Date(year, month, 1)).slice(0, 7);
+  return [current, next]
+    .flatMap((month) =>
+      state.bills.flatMap((bill: RecurringCharge) => {
+        if (billPaid(state, bill.id, month)) return [];
+        const due = dueDate(bill.day, month);
+        const days = daysBetween(today, due);
+        return days <= state.settings.billLeadDays ? [{ bill, due, days }] : [];
+      }),
+    )
+    .sort((a, b) => a.days - b.days);
 }

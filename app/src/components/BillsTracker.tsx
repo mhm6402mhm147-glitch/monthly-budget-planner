@@ -1,93 +1,130 @@
-import { useState } from 'react'
-import { useStore } from '../state/store'
-import { t } from '../i18n/translations'
-import { formatMoney, todayDay, uid } from '../utils/format'
-import { MAX_AMOUNT, safeMoney } from '../utils/validation'
+import type { RecurringCharge } from '../types';
+import { planner, usePlanner } from '../state/store';
+import { billAlerts, billPaid, daysBetween, dueDate, totalAmount } from '../utils/calculations';
+import { localDate } from '../utils/format';
+import { useRecordEditor, type Field } from './RecordEditor';
+import { Cards, Heading, Panel, Table, useUI } from './ui';
 
-export default function BillsTracker() {
-  const { state, dispatch } = useStore()
-  const currency = state.settings.currency ?? 'USD'
-  const lang = state.settings.language
-  const today = todayDay()
-  const alertDays = state.settings.billAlertDays
-  const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ name: '', amount: '', dueDay: '1', category: 'Utilities' })
+export function BillBadge({ days }: { days: number }) {
+  const { t, number } = useUI();
+  return (
+    <span className={'badge ' + (days < 0 ? 'late' : 'warn')}>
+      {days < 0
+        ? t('{days}d overdue', { days: number(-days) })
+        : days === 0
+          ? t('Due today')
+          : t('Due in {days}d', { days: number(days) })}
+    </span>
+  );
+}
 
-  function status(b: { dueDay: number; paid: boolean }) {
-    if (b.paid) return 'paid'
-    if (b.dueDay < today) return 'overdue'
-    if (b.dueDay - today <= alertDays) return 'upcoming'
-    return 'later'
-  }
+export function BillAlertList({ limit }: { limit?: number }) {
+  const { data } = usePlanner();
+  const { t, date, money, number } = useUI();
+  const alerts = billAlerts(data);
+  const visible = alerts.slice(0, limit ?? alerts.length);
+  if (!alerts.length)
+    return (
+      <p className="sub">
+        {t('No overdue bills or bills due in the next {days} days.', { days: number(data.settings.billLeadDays) })}
+      </p>
+    );
+  return (
+    <>
+      {visible.map(({ bill, due, days }) => (
+        <div className="row" key={bill.id + due}>
+          <div>
+            <strong>{bill.name}</strong>
+            <div className="sub">{date(due)}</div>
+          </div>
+          <div className="bill-values">
+            <BillBadge days={days} />
+            <b className="money">{money(bill.amount)}</b>
+          </div>
+        </div>
+      ))}
+      {alerts.length > visible.length && (
+        <p className="sub">{t('+{count} more in Bills Tracker', { count: number(alerts.length - visible.length) })}</p>
+      )}
+    </>
+  );
+}
 
-  const overdue = state.bills.filter((b) => !b.paid && b.dueDay < today)
-  const upcoming = state.bills.filter((b) => !b.paid && b.dueDay >= today && b.dueDay - today <= alertDays)
+const fields: Field<RecurringCharge>[] = [
+  { key: 'name', label: 'Bill name' },
+  { key: 'amount', label: 'Amount ($)', kind: 'money' },
+  { key: 'day', label: 'Day of the month', kind: 'number', min: 1, max: 31 },
+];
 
-  function submit(e: React.FormEvent) {
-    e.preventDefault()
-    const amount = Number(form.amount)
-    const dueDay = Number(form.dueDay)
-    if (!form.name.trim() || !Number.isFinite(amount) || amount <= 0) return
-    // Due day must be a real day of a month (1-31); 0/99 used to save.
-    // Amount capped at $1bn and sub-cent amounts rejected, like the
-    // transaction form (1e21 used to save here).
-    if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) return
-    if (amount > MAX_AMOUNT || Math.round(amount * 100) === 0) return
-    dispatch({ type: 'ADD_BILL', bill: { id: uid(), name: form.name.trim(), amount, dueDay, category: form.category, paid: false } })
-    setShowForm(false)
-  }
+export function BillsTracker() {
+  const { data } = usePlanner();
+  const { t, date, money, month, number } = useUI();
+  const editor = useRecordEditor('bills', 'Bill');
+  const total = totalAmount(data.bills);
+  const paid = totalAmount(data.bills.filter((bill) => billPaid(data, bill.id)));
+  const today = localDate();
 
   return (
-    <div>
-      <h2 className="page-title">{t(lang, 'billsTracker')}</h2>
-
-      {overdue.map((b) => (
-        <div className="alert overdue" key={b.id}>⚠ {b.name} — {formatMoney(b.amount, currency)} · {t(lang, 'overdue')} ({t(lang, 'due')} {b.dueDay})</div>
-      ))}
-      {upcoming.map((b) => (
-        <div className="alert" key={b.id}>{b.name} — {formatMoney(b.amount, currency)} · {t(lang, 'upcoming')} ({t(lang, 'due')} {b.dueDay})</div>
-      ))}
-
-      <div className="card">
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <strong>{t(lang, 'total')}: {formatMoney(state.bills.reduce((s, b) => s + safeMoney(b.amount), 0), currency)}</strong>
-          <button className="primary" onClick={() => setShowForm(!showForm)}>{t(lang, 'addBill')}</button>
-        </div>
+    <>
+      <Heading
+        title={t('Bills Tracker')}
+        detail={month(data.month) + ' · ' + t('Track recurring bills and mark each month paid')}
+      />
+      <Cards
+        items={[
+          { label: t('Scheduled'), value: money(total) },
+          { label: t('Paid'), value: money(paid) },
+          { label: t('Unpaid'), value: money(total - paid), accent: true },
+          {
+            label: t('Bill alerts'),
+            value: number(billAlerts(data, today).length),
+            detail: t('Current and upcoming month'),
+          },
+        ]}
+      />
+      <div className="stack">
+        <Panel title={t('Recurring bills')} action={editor.add({ id: '', name: '', amount: 0, day: 1 })}>
+          <Table
+            columns={['Bill', 'Due', 'Amount', 'Status', 'Actions'].map((label) => t(label))}
+            rows={[...data.bills]
+              .sort((a, b) => a.day - b.day)
+              .map((bill) => {
+                const paid = billPaid(data, bill.id);
+                const due = dueDate(bill.day, data.month);
+                const days = daysBetween(today, due);
+                const status = paid ? (
+                  <span className="badge">{t('Paid')}</span>
+                ) : data.month < today.slice(0, 7) ? (
+                  t('Unpaid')
+                ) : days <= data.settings.billLeadDays ? (
+                  <BillBadge days={days} />
+                ) : (
+                  t('Scheduled')
+                );
+                return {
+                  id: bill.id,
+                  cells: [
+                    bill.name,
+                    date(due),
+                    money(bill.amount),
+                    status,
+                    editor.actions(
+                      bill,
+                      <button className="btn small" onClick={() => planner.toggleBill(bill.id, data.month)}>
+                        {t(paid ? 'Mark unpaid' : 'Mark paid')}
+                      </button>,
+                    ),
+                  ],
+                };
+              })}
+          />
+        </Panel>
+        <Panel title={t('Bill alerts')}>
+          <BillAlertList />
+        </Panel>
+        <p className="sub">{t('Record payments in Transactions to include them in monthly spending.')}</p>
       </div>
-
-      {showForm && (
-        <form className="card form" onSubmit={submit}>
-          <label>{t(lang, 'name')}<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></label>
-          <label>{t(lang, 'amount')}<input type="number" step="0.01" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required /></label>
-          <label>{t(lang, 'due')}<input type="number" min="1" max="31" value={form.dueDay} onChange={(e) => setForm({ ...form, dueDay: e.target.value })} /></label>
-          <div className="row full">
-            <button className="primary" type="submit">{t(lang, 'save')}</button>
-            <button type="button" onClick={() => setShowForm(false)}>{t(lang, 'cancel')}</button>
-          </div>
-        </form>
-      )}
-
-      <div className="card">
-        <div className="table-scroll"><table>
-          <thead><tr><th>{t(lang, 'name')}</th><th>{t(lang, 'amount')}</th><th>{t(lang, 'due')}</th><th>{t(lang, 'paid')}</th><th></th></tr></thead>
-          <tbody>
-            {state.bills.map((b) => (
-              <tr key={b.id}>
-                <td>{b.name}</td>
-                <td>{formatMoney(b.amount, currency)}</td>
-                <td>{b.dueDay}</td>
-                <td><span className={`badge ${status(b)}`}>{b.paid ? t(lang, 'paid') : status(b) === 'overdue' ? t(lang, 'overdue') : status(b) === 'later' ? `${t(lang, 'due')} ${b.dueDay}` : t(lang, 'upcoming')}</span></td>
-                <td>
-                  <button className="small" onClick={() => dispatch({ type: 'TOGGLE_BILL_PAID', id: b.id })}>
-                    {b.paid ? t(lang, 'markUnpaid') : t(lang, 'markPaid')}
-                  </button>{' '}
-                  <button className="small danger" onClick={() => dispatch({ type: 'DELETE_BILL', id: b.id })}>{t(lang, 'delete')}</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table></div>
-      </div>
-    </div>
-  )
+      {editor.editor(fields)}
+    </>
+  );
 }

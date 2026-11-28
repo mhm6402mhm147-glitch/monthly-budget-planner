@@ -1,42 +1,88 @@
-import { useStore } from '../state/store'
-import { t } from '../i18n/translations'
-import { formatMoney } from '../utils/format'
-import { debtRemainingTotal } from '../utils/calculations'
-import { safeMoney } from '../utils/validation'
+import { useState } from 'react';
+import type { TargetBalance } from '../types';
+import { planner, usePlanner } from '../state/store';
+import { progress, sumBy, totalAmount } from '../utils/calculations';
+import { RecordEditor, useRecordEditor, type Field } from './RecordEditor';
+import { Cards, Heading, Panel, Progress, Table, useUI } from './ui';
 
-export default function DebtPayoff() {
-  const { state, dispatch } = useStore()
-  const currency = state.settings.currency ?? 'USD'
-  const lang = state.settings.language
-  const total = debtRemainingTotal(state.debts)
+const fields: Field<TargetBalance>[] = [
+  { key: 'name', label: 'Debt name' },
+  { key: 'amount', label: 'Remaining balance ($)', kind: 'money' },
+  { key: 'target', label: 'Starting balance ($)', kind: 'money', min: 0.01 },
+];
 
+export function DebtPayoff() {
+  const { data } = usePlanner();
+  const { t, money, percent } = useUI();
+  const editor = useRecordEditor('debts', 'Debt');
+  const [payment, setPayment] = useState<TargetBalance | null>(null);
+  const starting = sumBy(data.debts, (debt) => debt.target);
+  const remaining = totalAmount(data.debts);
+  const paid = starting - remaining;
   return (
-    <div>
-      <h2 className="page-title">{t(lang, 'debtPayoff')}</h2>
-      <div className="kpi-grid">
-        <div className="kpi"><div className="label">{t(lang, 'remaining')}</div><div className="value">{formatMoney(total, currency)}</div></div>
-      </div>
-      {state.debts.map((d) => {
-        const paid = Math.max(0, d.target - d.remaining)
-        // Capped 0..100: a negative remaining used to push the bar past 100%.
-        const pct = d.target > 0 ? Math.min(100, Math.max(0, (paid / d.target) * 100)) : 0
-        return (
-          <div className="card" key={d.id}>
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <strong>{d.name}</strong>
-              <span>{formatMoney(d.remaining, currency)} {t(lang, 'remaining')} / {formatMoney(d.target, currency)}</span>
-            </div>
-            <div className="progress" style={{ marginTop: 8 }}><div style={{ width: `${pct}%` }} /></div>
-            <p className="muted">{t(lang, 'progress')}: {pct.toFixed(1)}% · {d.interestRate}% APR</p>
-            <label>{t(lang, 'remaining')}
-              <input
-                type="number" min="0" step="0.01" value={d.remaining}
-                onChange={(e) => dispatch({ type: 'UPDATE_DEBT', debt: { ...d, remaining: safeMoney(Number(e.target.value)) } })}
-              />
-            </label>
+    <>
+      <Heading title={t('Debt Payoff')} detail={t('Track balances and apply payments to each debt')} />
+      <Cards
+        items={[
+          { label: t('Remaining'), value: money(remaining), accent: true },
+          { label: t('Paid down'), value: money(paid) },
+          { label: t('Starting balances'), value: money(starting) },
+        ]}
+      />
+      <Panel title={t('Debt accounts')} action={editor.add({ id: '', name: '', amount: 0, target: 0 })}>
+        <div className="progress-summary">
+          <div className="cash-label">
+            <b>{t('Total paid down')}</b>
+            <span>{percent(progress(paid, starting))}</span>
           </div>
-        )
-      })}
-    </div>
-  )
+          <Progress value={progress(paid, starting)} />
+        </div>
+        <Table
+          columns={['Account', 'Remaining', 'Starting balance', 'Progress', 'Actions'].map((label) => t(label))}
+          rows={data.debts.map((debt) => {
+            const fraction = progress(debt.target - debt.amount, debt.target);
+            return {
+              id: debt.id,
+              cells: [
+                debt.name,
+                money(debt.amount),
+                money(debt.target),
+                <>
+                  {percent(fraction)}
+                  <Progress value={fraction} />
+                </>,
+                editor.actions(
+                  debt,
+                  debt.amount > 0 && (
+                    <button className="btn small" onClick={() => setPayment(debt)}>
+                      {t('Pay down')}
+                    </button>
+                  ),
+                ),
+              ],
+            };
+          })}
+        />
+      </Panel>
+      <p className="sub section-help">
+        {t(
+          'Debt balances flow into Net Worth. Use Transactions to record any payment you want reflected in monthly cash flow.',
+        )}
+      </p>
+      {editor.editor(fields)}
+      {payment && (
+        <RecordEditor
+          title={t('Pay down')}
+          record={{ amount: 0 }}
+          fields={[{ key: 'amount', label: 'Payment ($)', kind: 'money', min: 0.01, max: payment.amount / 100 }]}
+          onClose={() => setPayment(null)}
+          onSave={({ amount }) => {
+            const live = data.debts.find((entry) => entry.id === payment.id);
+            if (live && amount <= live.amount) planner.save('debts', { ...live, amount: live.amount - amount });
+            setPayment(null);
+          }}
+        />
+      )}
+    </>
+  );
 }

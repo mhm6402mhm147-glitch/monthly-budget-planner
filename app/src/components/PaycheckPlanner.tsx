@@ -1,36 +1,82 @@
-import { useStore } from '../state/store'
-import { t } from '../i18n/translations'
-import { formatMoney } from '../utils/format'
-import { inMonth, totalIncome } from '../utils/calculations'
+import type { Paycheck } from '../types';
+import { usePlanner } from '../state/store';
+import { allocated, inMonth, sumBy, totalAmount } from '../utils/calculations';
+import { entryDate } from '../utils/format';
+import { useRecordEditor, type Field } from './RecordEditor';
+import { Cards, Heading, Panel, Table, useUI } from './ui';
 
-export default function PaycheckPlanner() {
-  const { state } = useStore()
-  const currency = state.settings.currency ?? 'USD'
-  const lang = state.settings.language
-  const paycheck = totalIncome(inMonth(state.transactions, state.month))
-  // 50 / 20 / 20 / 10 split
-  const parts = [
-    { label: 'Needs (50%)', amount: paycheck * 0.5 },
-    { label: 'Savings (20%)', amount: paycheck * 0.2 },
-    { label: 'Debt (20%)', amount: paycheck * 0.2 },
-    { label: 'Fun (10%)', amount: paycheck * 0.1 },
-  ]
+const fields: Field<Paycheck>[] = [
+  { key: 'name', label: 'Description' },
+  { key: 'date', label: 'Date', kind: 'date' },
+  { key: 'amount', label: 'Take-home pay ($)', kind: 'money', min: 0.01 },
+  { key: 'essentials', label: 'Essentials ($)', kind: 'money' },
+  { key: 'savings', label: 'Savings ($)', kind: 'money' },
+  { key: 'other', label: 'Other spending ($)', kind: 'money' },
+];
+
+export function PaycheckPlanner() {
+  const { data } = usePlanner();
+  const { t, money, month, date } = useUI();
+  const editor = useRecordEditor('paychecks', 'Paycheck');
+  const entries = inMonth(data.paychecks, data.month).sort((a, b) => a.date.localeCompare(b.date));
+  const expected = totalAmount(entries);
+  const assigned = sumBy(entries, allocated);
+
   return (
-    <div>
-      <h2 className="page-title">{t(lang, 'paycheckPlanner')}</h2>
-      <div className="card">
-        <p>{t(lang, 'income')}: <strong>{formatMoney(paycheck, currency)}</strong></p>
-        {parts.map((p) => (
-          <div key={p.label} style={{ marginBottom: 12 }}>
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <span>{p.label}</span><strong>{formatMoney(p.amount, currency)}</strong>
-            </div>
-            <div className="progress"><div className="teal" style={{ width: `${(p.amount / Math.max(paycheck, 1)) * 100}%` }} /></div>
-          </div>
-        ))}
-        <p className="muted">50 / 20 / 20 / 10 — needs, savings, debt, fun.</p>
-        <p className="muted">{t(lang, 'paycheckForecastNote')}</p>
-      </div>
-    </div>
-  )
+    <>
+      <Heading
+        title={t('Paycheck Planner')}
+        detail={month(data.month) + ' · ' + t('Plan how to allocate each paycheck.')}
+      />
+      <Cards
+        items={[
+          { label: t('Expected pay'), value: money(expected) },
+          { label: t('Allocated'), value: money(assigned) },
+          { label: t('Unallocated'), value: money(expected - assigned), accent: true },
+        ]}
+      />
+      <Panel
+        title={t('Paycheck allocations')}
+        action={editor.add({
+          id: '',
+          name: '',
+          date: entryDate(data.month),
+          amount: 0,
+          essentials: 0,
+          savings: 0,
+          other: 0,
+        })}
+      >
+        <Table
+          columns={[
+            'Date',
+            'Paycheck',
+            'Take-home pay',
+            'Essentials',
+            'Savings',
+            'Other spending',
+            'Unallocated',
+            'Actions',
+          ].map((label) => t(label))}
+          rows={entries.map((item) => ({
+            id: item.id,
+            cells: [
+              date(item.date),
+              item.name,
+              money(item.amount),
+              money(item.essentials),
+              money(item.savings),
+              money(item.other),
+              money(item.amount - allocated(item)),
+              editor.actions(item),
+            ],
+          }))}
+        />
+      </Panel>
+      <p className="sub section-help">{t('Paycheck plans are forecasts. Record actual income in Transactions.')}</p>
+      {editor.editor(fields, {
+        validate: (entry) => (allocated(entry) > entry.amount ? t('Allocations exceed take-home pay.') : undefined),
+      })}
+    </>
+  );
 }
