@@ -9,7 +9,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:web": "npm run build"
   },
   "dependencies": {
     "@capacitor/android": "7.6.11",
