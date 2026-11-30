@@ -55,6 +55,7 @@ export interface Collections {
   groceries: Grocery[];
 }
 export interface PlannerState extends Collections {
+  customCategories?: string[];
   month: string;
   settings: { language: Language; currency: Currency; billLeadDays: number };
   paidBills: Record<string, boolean>;

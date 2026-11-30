@@ -34,7 +34,27 @@ try {
     await page.getByRole('heading', { name: label, exact: true }).waitFor();
     assert.doesNotMatch(await page.locator('main').innerText(), /connect your account|sign.in|continue locally|cloud backup/i);
     if (index === 0) await page.getByLabel('Profile name').fill('Studio');
-    if (index === 4) assert.equal(await page.getByLabel('Profile currency').locator('option').count(), 154);
+    if (index === 1) await page.getByLabel('Profile type').selectOption('Business');
+    if (index === 4) {
+      await page.getByRole('button', { name: /^Profile currency:/ }).click();
+      const popup = page.getByRole('dialog', { name: 'Profile currency' });
+      assert.equal(await popup.locator('.picker-results button').count(), 154);
+      const search = popup.getByRole('searchbox');
+      for (const [query, code] of [['India','INR'], ['dollar','USD'], ['pkr','PKR'], ['Pakistan','PKR']]) {
+        await search.fill(query);
+        await popup.getByRole('button', { name: new RegExp('^' + code + ' ·') }).waitFor();
+      }
+      await popup.getByRole('button', { name: /^PKR ·/ }).click();
+    }
+    if (index === 5) {
+      await page.getByRole('button', { name: /^Language:/ }).click();
+      const popup = page.getByRole('dialog', { name: 'Language' });
+      for (const query of ['Urdu', 'اردو']) {
+        await popup.getByRole('searchbox').fill(query);
+        await popup.getByRole('button', { name: 'اردو', exact: true }).waitFor();
+      }
+      await popup.getByRole('button', { name: 'Cancel' }).click();
+    }
     if (index === 6) assert.equal(await page.getByLabel('Color scheme').locator('option').count(), 7);
     await button(index === labels.length - 1 ? 'Open full demo' : 'Continue').click();
   }
@@ -67,8 +87,33 @@ try {
   await page.getByText(/Imported transactions: [1-9]/).waitFor();
   await importFile(json);
   await page.getByLabel('Active profile').first().locator('option').nth(3).waitFor({ state: 'attached' });
+  await page.getByLabel('Active profile').first().selectOption({ label: 'Studio · PKR' });
+  await button('Transactions').click();
+  const add = () => page.getByRole('button', { name: /Add: Transaction/ }).click();
+  await add();
+  const editor = page.getByRole('dialog');
+  const categories = editor.getByLabel('Category', { exact: true });
+  assert.ok((await categories.locator('option').allTextContents()).includes('Payroll'));
+  await categories.selectOption({ label: 'Add new category' });
+  await editor.getByLabel('New category name').fill('Studio supplies');
+  await editor.getByRole('button', { name: 'Save category' }).click();
+  await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.reload();
+  await button('Transactions').click();
+  await add();
+  await categories.selectOption({ label: 'Studio supplies' });
+  await editor.getByLabel('Description').fill('Local test purchase');
+  await editor.getByRole('spinbutton').fill('2000');
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText('Local test purchase', { exact: true }).waitFor();
+  const row = await page.evaluate(() => {
+    const workspace = JSON.parse(localStorage.getItem('budget-planner-profiles-v2'));
+    return workspace.profiles.find(profile => profile.id === workspace.active).data.transactions.at(-1);
+  });
+  assert.equal(row.category, 'Studio supplies');
+  assert.equal(row.amount, 200000);
   assert.deepEqual(externalRequests, [], 'local setup, demo and file transfer should not make external requests');
-  console.log('React clean-install UI passed: local setup, exact demo totals, reload, Settings and JSON/CSV download/import.');
+  console.log('React clean-install UI passed: local setup, exact demo totals, reload, picker searches, category creation and reuse, exact PKR storage, and JSON/CSV download/import.');
 } catch (error) {
   if (browser) {
     const [page] = browser.contexts().flatMap(context => context.pages());

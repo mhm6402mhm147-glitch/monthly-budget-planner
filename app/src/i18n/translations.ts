@@ -2,6 +2,11 @@ export const languages = {en:'English',fr:'Français',es:'Español',nl:'Nederlan
 export type Language = keyof typeof languages;
 const translationOrder=Object.keys(languages).slice(1);
 const updatedLabels: Record<string, Partial<Record<Language, string>>> = {
+  "No results": {"ar": "لا توجد نتائج", "ur": "کوئی نتائج نہیں"},
+  "Add new category": {"ar": "إضافة فئة جديدة", "ur": "نیا زمرہ شامل کریں"},
+  "New category name": {"ar": "اسم الفئة الجديدة", "ur": "نئے زمرے کا نام"},
+  "Save category": {"ar": "حفظ الفئة", "ur": "زمرہ محفوظ کریں"},
+  "Save or cancel the new category first.": {"ar": "احفظ الفئة الجديدة أو ألغها أولاً.", "ur": "پہلے نیا زمرہ محفوظ کریں یا منسوخ کریں۔"},
   "Active profile": {
     "ar": "الملف النشط",
     "ur": "فعال پروفائل"

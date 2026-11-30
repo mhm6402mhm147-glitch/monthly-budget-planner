@@ -953,3 +953,10 @@ input[type='month'] {
 }
 .profile-dark :is(.card.accent, .week:has(:checked)) { background: #293e54; }
 .profile-dark :is(.dark, .status, h1, h2, p, label, th, .more-nav button) { color: var(--ink); }
+
+.picker-trigger { display: flex; justify-content: space-between; align-items: center; gap: .75rem; text-align: start; }
+.picker-results { list-style: none; margin: .75rem 0; padding: 0; max-height: min(45vh, 20rem); overflow-y: auto; }
+.picker-results li + li { margin-block-start: .25rem; }
+.picker-option { width: 100%; text-align: start; }
+.picker-option[aria-pressed="true"] { border-color: var(--teal); font-weight: 700; }
+.category-create { display: grid; gap: .5rem; margin-block-start: .5rem; }

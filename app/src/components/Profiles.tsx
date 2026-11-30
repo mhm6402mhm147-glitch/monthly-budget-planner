@@ -2,8 +2,7 @@ import { chooseNetwork, useNetworkPolicy } from '../state/permission';
 import { useState, type FormEvent } from 'react';
 import { planner, usePlanner } from '../state/store';
 import { countries, profileTypes, sections, uid, hex, type NewProfile, type ProfileType } from '../state/profileData';
-import { currencies, type Currency } from '../utils/currency';
-import { languages, isLanguage } from '../i18n/translations';
+import { CurrencyPicker, LanguagePicker } from './SearchPicker';
 import { fromCsv, shareFile, toCsv } from '../state/transfer';
 import { Heading, Panel, useUI } from './ui';
 
@@ -32,8 +31,7 @@ export function ProfileFields({ draft, setDraft, show }: {
       {Object.entries(countries).map(([code, item]) => <option key={code} value={code}>{item.name}</option>)}</select></label>}
     {allowed('region') && <label>{t('State or province')}<input list="region-options" maxLength={80} value={draft.region} onChange={e => setDraft({ ...draft, region: e.target.value })} />
       <datalist id="region-options">{regionChoices.map(region => <option key={region} value={region} />)}</datalist></label>}
-    {allowed('currency') && <label>{t('Profile currency')}<select aria-label={t('Profile currency')} value={draft.currency} onChange={e => setDraft({ ...draft, currency: e.target.value as Currency })}>
-      {currencies.map(code => <option key={code}>{code}</option>)}</select></label>}
+    {allowed('currency') && <CurrencyPicker value={draft.currency} onChange={currency => setDraft({ ...draft, currency })} />}
   </>;
 }
 
@@ -61,8 +59,7 @@ export function Onboarding() {
     <Panel title={t(labels[step])}>
       <form className="profile-form" onSubmit={next}>
         {step < fields.length && <ProfileFields show={fields[step]} draft={draft} setDraft={setDraft} />}
-        {step === 5 && <label>{t('Language')}<select value={data.settings.language} onChange={e => { if (isLanguage(e.target.value)) planner.setLanguage(e.target.value); }}>
-          {Object.entries(languages).map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>}
+        {step === 5 && <LanguagePicker value={data.settings.language} onChange={planner.setLanguage} />}
         {step === 6 && <label>{t('Color scheme')}<select value={theme} onChange={e => setTheme(Number(e.target.value))}>
           {themeOptions.map(([name], i) => <option key={name} value={i}>{name}</option>)}</select></label>}
         {step === 7 && <div className="demo-overview">

@@ -32,6 +32,10 @@ function requireData(value: unknown): PlannerState {
       !isLanguage(data.settings?.language) || !Array.isArray(data.weeks) ||
       !data.paidBills || typeof data.paidBills !== 'object' ||
       !collections.every(key => Array.isArray(data[key]))) throw new Error('Invalid profile data');
+  if (data.customCategories !== undefined && (!Array.isArray(data.customCategories) ||
+      data.customCategories.some(name => typeof name !== 'string' || !name.trim() || name.length > 100))) {
+    throw new Error('Invalid transaction categories');
+  }
   for (const key of [...collections, 'paychecks'] as const) {
     const rows = data[key];
     if (!Array.isArray(rows)) throw new Error('Invalid profile collection: ' + key);
@@ -159,6 +163,10 @@ export const planner = {
     publish();
   },
   updateProfile,
+  addCategory(name: string) {
+    const { data } = snapshot;
+    commit({ ...data, customCategories: [...(data.customCategories ?? []), name] });
+  },
   exportWorkspace() { return JSON.stringify(workspace, null, 2); },
   importWorkspace(text: string) {
     const raw = JSON.parse(text);

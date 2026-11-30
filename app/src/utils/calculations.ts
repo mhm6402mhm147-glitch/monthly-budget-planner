@@ -8,7 +8,7 @@ export const inMonth = <T extends { date: string }>(rows: readonly T[], month: s
   rows.filter((item) => item.date.slice(0, 7) === month);
 export const progress = (amount: number, target: number) => (target ? amount / target : 0);
 export const categoryOf = (entry: Transaction) =>
-  entry.type === 'Income' ? 'Income' : entry.category || 'Uncategorized';
+  entry.category || (entry.type === 'Income' ? 'Income' : 'Uncategorized');
 
 export function monthly(state: PlannerState) {
   const entries = inMonth(state.transactions, state.month).sort((a, b) => b.date.localeCompare(a.date));

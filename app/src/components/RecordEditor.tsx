@@ -3,12 +3,14 @@ import type { Collection, RecordOf } from '../types';
 import { planner } from '../state/store';
 import { Modal, useUI } from './ui';
 
+const ADD_CATEGORY = 'add-category';
+
 export interface Field<T> {
   key: Extract<keyof T, string>;
   label: string;
   kind?: 'text' | 'date' | 'money' | 'number' | 'select';
   choices?: readonly string[];
-  suggestions?: readonly string[];
+  addChoice?: (name: string) => string;
   required?: boolean;
   min?: number;
   max?: number;
@@ -104,10 +106,13 @@ export function RecordEditor<T extends object>({
     ),
   );
   const [error, setError] = useState('');
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [categoryName, setCategoryName] = useState('');
   const activeFields = typeof fields === 'function' ? fields(values) : fields;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (addingCategory) return;
     const update = { ...record };
     for (const field of activeFields) {
       const value = (values[field.key] ?? '').trim();
@@ -140,7 +145,7 @@ export function RecordEditor<T extends object>({
     <Modal title={title} onClose={onClose}>
       <form onSubmit={submit} className="editor-form">
         {activeFields.map((field) => {
-          const { key, kind, label, choices, suggestions, min, max, required = true } = field;
+          const { key, kind, label, choices, addChoice, min, max, required = true } = field;
           const id = prefix + key;
           const value = values[key] ?? '';
           const numeric = kind === 'money' || kind === 'number';
@@ -156,13 +161,39 @@ export function RecordEditor<T extends object>({
                   : t(label)}
               </label>
               {kind === 'select' ? (
-                <select id={id} value={value} required={required} onChange={(event) => change(event.target.value)}>
-                  {choices?.map((option) => (
-                    <option value={option} key={option}>
-                      {t(option)}
-                    </option>
-                  ))}
-                </select>
+                <>
+                  <select id={id} value={addChoice ? addingCategory ? ADD_CATEGORY : value ? 'name:' + value : '' : value}
+                    required={required} onChange={event => {
+                      const next = event.target.value;
+                      if (addChoice) {
+                        setAddingCategory(next === ADD_CATEGORY);
+                        setCategoryName('');
+                        if (next === ADD_CATEGORY) return;
+                      }
+                      change(addChoice && next ? next.slice(5) : next);
+                    }}>
+                    {addChoice && <option value="">{t('Uncategorized')}</option>}
+                    {choices?.map(option => (
+                      <option value={addChoice ? 'name:' + option : option} key={option}>{t(option)}</option>
+                    ))}
+                    {addChoice && <option value={ADD_CATEGORY}>{t('Add new category')}</option>}
+                  </select>
+                  {addChoice && addingCategory && <div className="category-create">
+                    <label>{t('New category name')}<input autoFocus maxLength={100} value={categoryName}
+                      onChange={event => setCategoryName(event.target.value)}
+                      onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} /></label>
+                    <div className="actions">
+                      <button type="button" className="btn" onClick={() => { setAddingCategory(false); setCategoryName(''); }}>
+                        {t('Cancel')}
+                      </button>
+                      <button type="button" className="btn primary" disabled={!categoryName.trim()} onClick={() => {
+                        change(addChoice(categoryName.trim()));
+                        setAddingCategory(false);
+                        setCategoryName('');
+                      }}>{t('Save category')}</button>
+                    </div>
+                  </div>}
+                </>
               ) : (
                 <input
                   id={id}
@@ -190,15 +221,7 @@ export function RecordEditor<T extends object>({
                   }
                   step={kind === 'money' ? moneyStep : numeric ? '1' : undefined}
                   maxLength={100}
-                  list={suggestions?.length ? id + '-options' : undefined}
                 />
-              )}
-              {!!suggestions?.length && (
-                <datalist id={id + '-options'}>
-                  {suggestions.map((option) => (
-                    <option value={option} key={option} />
-                  ))}
-                </datalist>
               )}
             </div>
           );
@@ -212,7 +235,7 @@ export function RecordEditor<T extends object>({
           <button type="button" className="btn" onClick={onClose}>
             {t('Cancel')}
           </button>
-          <button className="btn primary" type="submit">
+          <button className="btn primary" type="submit" disabled={addingCategory}>
             {t('Save')}
           </button>
         </div>

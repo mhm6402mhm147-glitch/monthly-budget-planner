@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { usePlanner } from '../state/store';
+import { planner, usePlanner } from '../state/store';
+import presets from '../data/transactionCategories.json';
 import type { Transaction } from '../types';
 import { categoryOf, monthly, sumBy } from '../utils/calculations';
 import { entryDate } from '../utils/format';
@@ -7,7 +8,7 @@ import { useRecordEditor, type Field } from './RecordEditor';
 import { Cards, Heading, Panel, Table, useUI } from './ui';
 
 export function Transactions({ openNew = false }: { openNew?: boolean }) {
-  const { data } = usePlanner();
+  const { data, profile } = usePlanner();
   const { t, money, month, date, number, moneyInput } = useUI();
   const [query, setQuery] = useState('');
   const [type, setType] = useState('');
@@ -42,28 +43,28 @@ export function Transactions({ openNew = false }: { openNew?: boolean }) {
       ].some((value) => value.toLocaleLowerCase(data.settings.language).includes(needle))
     );
   });
-  const named = [
-    ...new Set([
-      ...data.budgets.map((item) => item.name),
-      ...data.transactions.map((item) => item.category).filter(Boolean),
-    ]),
-  ];
-  const fields = (values: Record<string, string>): Field<Transaction>[] => [
+  const named = [...new Set([
+    ...presets[profile.type],
+    ...(data.customCategories ?? []),
+    ...data.budgets.map(item => item.name),
+    ...data.transactions.map(item => item.category),
+  ].filter(Boolean))].sort((a, b) => t(a).localeCompare(t(b), data.settings.language));
+  function addCategory(name: string) {
+    const entered = name.toLocaleLowerCase(data.settings.language);
+    const existing = named.find(item => [item, t(item)].some(
+      label => label.toLocaleLowerCase(data.settings.language) === entered,
+    ));
+    if (existing) return existing;
+    planner.addCategory(name);
+    return name;
+  }
+  const fields: Field<Transaction>[] = [
     { key: 'name', label: 'Description' },
     { key: 'type', label: 'Type', kind: 'select', choices: ['Expense', 'Income'] },
     { key: 'amount', label: 'Amount ($)', kind: 'money', min: 0.01 },
     { key: 'date', label: 'Date', kind: 'date' },
-    ...(values.type === 'Income'
-      ? []
-      : [{ key: 'category', label: 'Category', required: false, suggestions: named.map((item) => t(item)) } as const]),
+    { key: 'category', label: 'Category', kind: 'select', required: false, choices: named, addChoice: addCategory },
   ];
-  const prepare = (entry: Transaction) => {
-    if (entry.type === 'Income') return { ...entry, category: '' };
-    const typed = entry.category.toLowerCase();
-    const existing =
-      named.find((item) => item.toLowerCase() === typed) ?? named.find((item) => t(item).toLowerCase() === typed);
-    return { ...entry, category: existing ?? entry.category };
-  };
   return (
     <>
       <Heading title={t('Transactions')} detail={month(data.month) + ' · ' + t('Record income and expenses')} />
@@ -142,7 +143,7 @@ export function Transactions({ openNew = false }: { openNew?: boolean }) {
           }))}
         />
       </Panel>
-      {editor.editor(fields, { prepare })}
+      {editor.editor(fields)}
     </>
   );
 }

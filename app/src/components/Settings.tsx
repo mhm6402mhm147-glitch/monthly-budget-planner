@@ -2,8 +2,7 @@ import type { Page } from '../types';
 import { ProfileSettings } from './Profiles';
 import { useState } from 'react';
 import { refreshRates, useExchangeRate } from '../state/exchangeRates';
-import { currencies, isCurrency } from '../utils/currency';
-import { isLanguage, languages } from '../i18n/translations';
+import { CurrencyPicker, LanguagePicker } from './SearchPicker';
 import { planner, usePlanner } from '../state/store';
 import { Heading, Modal, Panel, useUI } from './ui';
 
@@ -12,7 +11,6 @@ export function Settings({ onReset, onCorrect }: { onReset: () => void; onCorrec
   const { t, time } = useUI();
   const { language, currency } = data.settings;
   const rate = useExchangeRate(currency);
-  const currencyNames = new Intl.DisplayNames(language, { type: 'currency' });
   const [reset, setReset] = useState(false);
   const [saved, setSaved] = useState(false);
   return (
@@ -32,42 +30,14 @@ export function Settings({ onReset, onCorrect }: { onReset: () => void; onCorrec
         </Panel>
         <Panel title={t('Language')}>
           <p className="sub section-note">{t('Choose the display language for the entire planner.')}</p>
-          <div className="field">
-            <label htmlFor="language">{t('Language')}</label>
-            <select
-              id="language"
-              value={data.settings.language}
-              onChange={(event) => {
-                if (isLanguage(event.target.value)) planner.setLanguage(event.target.value);
-              }}
-            >
-              {Object.entries(languages).map(([key, label]) => (
-                <option key={key} value={key} lang={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <LanguagePicker value={language} onChange={planner.setLanguage} />
         </Panel>
         <Panel title={t('Currency')}>
-          <div className="field">
-            <label htmlFor="currency">{t('Profile currency')}</label>
-            <select
-              id="currency"
-              value={currency}
-              onChange={(event) => {
-                if (isCurrency(event.target.value) && (event.target.value === currency || confirm(
-                    'Change the currency label for this profile? Existing numbers will stay exactly the same. Create a new profile if these are different funds.'
-                  ))) planner.setCurrency(event.target.value);
-              }}
-            >
-              {currencies.map((code) => (
-                <option key={code} value={code}>
-                  {code} · {currencyNames.of(code)}
-                </option>
-              ))}
-            </select>
-          </div>
+          <CurrencyPicker value={currency} onChange={value => {
+            if (value !== currency && confirm(
+              'Change the currency label for this profile? Existing numbers will stay exactly the same. Create a new profile if these are different funds.'
+            )) planner.setCurrency(value);
+          }} />
           <p className="sub section-help">
             {t('Amounts are saved exactly as entered in this profile’s currency. Exchange rates are reference only.')}
           </p>
