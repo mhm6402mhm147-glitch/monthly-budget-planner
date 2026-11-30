@@ -1,18 +1,22 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { chromium, devices, webkit } from 'playwright-core';
 import { preview } from 'vite';
 
 const server = await preview({ root: fileURLToPath(new URL('..', import.meta.url)), preview: { host: '127.0.0.1', port: 0 } });
 let browser;
 try {
-  const packaged = process.env.PLANNER_CHROMIUM ? null : (await import('@sparticuz/chromium')).default;
-  browser = await chromium.launch({
-    executablePath: process.env.PLANNER_CHROMIUM || await packaged.executablePath(),
-    args: packaged?.args ?? [],
-  });
-  const page = await browser.newPage();
+  if (process.env.PLANNER_WEBKIT === '1') {
+    browser = await webkit.launch();
+  } else {
+    const packaged = process.env.PLANNER_CHROMIUM ? null : (await import('@sparticuz/chromium')).default;
+    browser = await chromium.launch({
+      executablePath: process.env.PLANNER_CHROMIUM || await packaged.executablePath(),
+      args: packaged?.args ?? [],
+    });
+  }
+  const page = await browser.newPage(process.env.PLANNER_IPHONE_VIEWPORT === '1' ? devices['iPhone 13'] : {});
   page.setDefaultTimeout(6500);
   const externalRequests = [];
   page.on('request', request => {
@@ -112,8 +116,19 @@ try {
   });
   assert.equal(row.category, 'Studio supplies');
   assert.equal(row.amount, 200000);
+  await button('Settings').click();
+  await page.getByLabel('Preset colors').selectOption({ label: 'Dark' });
+  await page.locator('.profile-shell.profile-dark').waitFor();
+  await page.getByRole('button', { name: /^Language:/ }).click();
+  const languagePopup = page.getByRole('dialog', { name: 'Language' });
+  await languagePopup.getByRole('searchbox').fill('اردو');
+  await languagePopup.getByRole('button', { name: 'اردو', exact: true }).click();
+  await page.locator('html[lang="ur"][dir="rtl"]').waitFor();
+  await page.reload();
+  await page.locator('html[lang="ur"][dir="rtl"]').waitFor();
+  await page.locator('.profile-shell.profile-dark').waitFor();
   assert.deepEqual(externalRequests, [], 'local setup, demo and file transfer should not make external requests');
-  console.log('React clean-install UI passed: local setup, exact demo totals, reload, picker searches, category creation and reuse, exact PKR storage, and JSON/CSV download/import.');
+  console.log('React clean-install UI passed: local setup, exact demo totals, reload, picker searches, category creation and reuse, exact PKR storage, JSON/CSV download/import, and persistent Urdu RTL and dark theme.');
 } catch (error) {
   if (browser) {
     const [page] = browser.contexts().flatMap(context => context.pages());
