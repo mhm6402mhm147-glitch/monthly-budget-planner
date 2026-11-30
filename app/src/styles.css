@@ -688,6 +688,7 @@ label.check {
   position: sticky;
   top: 0;
   z-index: 3;
+  padding-top: env(safe-area-inset-top, 0px);
   background: var(--dark);
   color: white;
   box-shadow: 0 5px 22px #10384222;
@@ -696,6 +697,8 @@ label.check {
   max-width: 1450px;
   margin: auto;
   padding: 12px clamp(14px, 4vw, 52px);
+  padding-left: max(clamp(14px, 4vw, 52px), env(safe-area-inset-left, 0px));
+  padding-right: max(clamp(14px, 4vw, 52px), env(safe-area-inset-right, 0px));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -776,6 +779,8 @@ label.check {
 }
 main {
   padding-bottom: calc(var(--footer-space) + env(safe-area-inset-bottom) + 20px);
+  padding-left: max(clamp(16px, 4vw, 52px), env(safe-area-inset-left, 0px));
+  padding-right: max(clamp(16px, 4vw, 52px), env(safe-area-inset-right, 0px));
 }
 .bottom-bar {
   position: fixed;
@@ -786,6 +791,8 @@ main {
   border-top: 1px solid #42636b;
   box-shadow: 0 -6px 24px #10384222;
   padding: 5px 8px calc(6px + env(safe-area-inset-bottom));
+  padding-left: max(8px, env(safe-area-inset-left, 0px));
+  padding-right: max(8px, env(safe-area-inset-right, 0px));
 }
 .bottom-bar nav {
   display: grid;
@@ -942,7 +949,12 @@ input[type='month'] {
 .profile-colors, .preset-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .preset-row > div { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
 .preset-row { border-block-end: 1px solid var(--line); padding-block: 10px; }
-.setup-shell { max-width: 720px; margin: 5vh auto; padding-inline: 16px; }
+.setup-shell {
+  max-width: 720px;
+  margin: calc(5vh + env(safe-area-inset-top, 0px)) auto 5vh;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
 [dir=rtl] :is(.brand, .month-bar, .row, .heading, .more-nav, .actions) { min-width: 0; text-align: start; }
 [dir=rtl] .bottom-bar button { white-space: normal; line-height: 1.25; }
 [dir=rtl] :is(input[type=number], input[type=date], input[type=month]) { direction: ltr; }
