@@ -43,3 +43,50 @@ npm --prefix tests test
 ```
 
 The bundled test Chromium targets Linux. On other platforms, set `PLANNER_CHROMIUM` to your local Chromium executable.
+
+## iPhone build
+
+The iOS target uses the same web build and bundle identifier as Android, with the
+Capacitor Swift Package Manager project under `ios/App/`. Its deployment target
+is iOS 16.4. The icon and launch screen use the same Capacitor artwork as the
+existing Android resources. Records are kept in the app's local storage on each
+device. To move Android data to iPhone, export a full JSON backup on Android and
+import it in the iPhone app. On iPhone, use **Save to Files** in the export share
+sheet, and choose a local destination for a device-only backup.
+
+For local simulator development from the `app/` directory on macOS:
+
+```sh
+npm ci
+npm run build
+mkdir -p www
+rsync -a --delete dist/ www/
+npx cap sync ios
+npx cap open ios
+```
+
+Select the **App** scheme and an iPhone simulator in Xcode. After merging the
+repository-root `.github/workflows/ios.yml` and the `app/` directory into
+`main`, the **iOS unsigned IPA** workflow also runs on pushes affecting the
+app. To run it manually, choose it under **Actions**, select `main`, and click
+**Run workflow**. Download the `MonthlyBudgetPlanner-iOS-unsigned` artifact and
+extract `MonthlyBudgetPlanner-iOS-unsigned.ipa`.
+
+The artifact is an **unsigned IPA** for sideloading. The workflow uses Xcode to
+archive the physical-device build and packages the archived app as
+`Payload/App.app`. A sideloading tool such as [AltStore Classic](https://faq.altstore.io/altstore-classic/your-altstore)
+must sign it as part of installation. The artifact cannot be installed directly
+from Files or distributed through the App Store. No Apple signing credentials
+are used by the workflow.
+
+Run the shared browser regression suite against an iPhone-sized WebKit viewport
+after building the web app:
+
+```sh
+npm --prefix tests ci
+npx --prefix tests playwright-core install webkit
+PLANNER_WEBKIT=1 PLANNER_IPHONE_VIEWPORT=1 npm --prefix tests test
+```
+
+The browser suite exercises the shared UI. Use the Xcode simulator or a physical
+iPhone to verify native file-picker and share-sheet behavior.
