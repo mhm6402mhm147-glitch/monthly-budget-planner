@@ -1,0 +1,8 @@
+{
+  "Personal": ["Housing", "Utilities", "Groceries", "Transport", "Health", "Insurance", "Personal", "Entertainment", "Subscriptions", "Savings", "Other"],
+  "Business": ["Sales", "Inventory", "Supplier costs", "Payroll", "Rent", "Utilities", "Marketing", "Software", "Travel", "Professional fees", "Taxes", "Other"],
+  "Freelancer": ["Client payments", "Software", "Equipment", "Office expenses", "Marketing", "Travel", "Professional fees", "Taxes", "Other"],
+  "Student": ["Tuition", "Books and supplies", "Housing", "Groceries", "Transport", "Student fees", "Scholarships", "Entertainment", "Other"],
+  "Household/Family": ["Housing", "Utilities", "Groceries", "Transport", "Childcare", "Education", "Health", "Insurance", "Family activities", "Savings", "Other"],
+  "Taxes & Accountancy": ["Tax payments", "Tax refunds", "Accounting fees", "Payroll taxes", "Sales tax", "Deductible expenses", "Filing fees", "Other"]
+}

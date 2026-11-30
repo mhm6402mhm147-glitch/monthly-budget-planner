@@ -1,10 +1,5 @@
 flet[all]==1.1.4
-# fastapi 0.115.14 is kept (it still satisfies flet-web 1.1.4, which
-# requires fastapi>=0.115.12) and is no longer load-bearing: flet-web
-# 1.1.4 no longer passes openapi_prefix to FastAPI() — it maps it to
-# root_path instead — so newer FastAPI versions would also work. Kept
-# pinned to the known-good combination; re-run the `flet run --web`
-# smoke test if it is ever changed.
-fastapi==0.115.14
 requests>=2.32.4,<3
 Babel>=2.17,<3
+fastapi==0.115.14
+pypdf>=6,<7
