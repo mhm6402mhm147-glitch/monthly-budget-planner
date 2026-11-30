@@ -1,0 +1,87 @@
+name: iOS unsigned IPA
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-ios:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install and build the shared web app
+        run: |
+          npm ci
+          npm run build
+          mkdir -p www
+          rsync -a --delete dist/ www/
+          test -f www/index.html
+
+      - name: Sync iOS
+        run: |
+          xcodebuild -version
+          npx cap sync ios
+          test -f ios/App/App/public/index.html
+
+      - name: Archive for a physical iPhone without signing
+        run: |
+          xcodebuild archive \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/MonthlyBudgetPlanner.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY= AD_HOC_CODE_SIGNING_ALLOWED=NO
+
+      # Xcode's standard distribution export requires signing. Export the archived app
+      # as Payload/App.app instead. The IPA is unsigned and must be signed during
+      # sideloading (for example with AltStore Classic). It cannot install via the App Store.
+      - name: Export and verify the unsigned IPA
+        run: |
+          app_bundle="$RUNNER_TEMP/MonthlyBudgetPlanner.xcarchive/Products/Applications/App.app"
+          staging="$RUNNER_TEMP/ipa-staging"
+          ipa="$GITHUB_WORKSPACE/artifacts/MonthlyBudgetPlanner-iOS-unsigned.ipa"
+          test -f "$app_bundle/public/index.html"
+          test -f "$app_bundle/PrivacyInfo.xcprivacy"
+          test ! -e "$app_bundle/embedded.mobileprovision"
+          test ! -e "$app_bundle/_CodeSignature"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app_bundle/Info.plist")
+          xcrun lipo -archs "$app_bundle/$executable" | grep -w arm64
+          xcrun vtool -show-build "$app_bundle/$executable" | grep -E 'platform[[:space:]]+IOS[[:space:]]*$'
+          if codesign -d "$app_bundle" >/dev/null 2>&1; then
+            echo "Expected an unsigned app bundle" >&2
+            exit 1
+          fi
+          mkdir -p "$staging/Payload" "$(dirname "$ipa")"
+          ditto "$app_bundle" "$staging/Payload/App.app"
+          ditto -c -k --norsrc --keepParent "$staging/Payload" "$ipa"
+          unzip -tq "$ipa"
+          unzip -Z1 "$ipa" | grep -Fx 'Payload/App.app/Info.plist'
+          unzip -Z1 "$ipa" | grep -Fx "Payload/App.app/$executable"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MonthlyBudgetPlanner-iOS-unsigned
+          path: artifacts/MonthlyBudgetPlanner-iOS-unsigned.ipa
+          if-no-files-found: error
