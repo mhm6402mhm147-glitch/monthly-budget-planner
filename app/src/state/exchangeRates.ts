@@ -4,6 +4,9 @@ import { currencies, fixedRates, type Currency } from '../utils/currency';
 
 const key = 'monthly-budget-planner-exchange-rates-v1';
 const hour = 3_600_000;
+// Downloaded quotes older than this are stale: they are shown with their age
+// but never used for a conversion; the labelled offline estimate is used.
+export const maxCachedQuoteAgeMs = 30 * 24 * hour;
 const endpoints = [
   { url: 'https://open.er-api.com/v6/latest/USD', source: 'ExchangeRate-API' },
   { url: 'https://api.frankfurter.app/latest?from=USD', source: 'Frankfurter' },
@@ -173,10 +176,15 @@ export function useExchangeRate(currency: Currency) {
   const { cache, online, busy, now } = useSyncExternalStore(subscribe, () => snapshot);
   const quote = cache.quotes[currency];
   const isLive = online && cache.outcome === 'success' && !!quote && quote.updatedAt === cache.updatedAt;
+  const ageMs = quote ? Math.max(0, now - quote.updatedAt) : undefined;
+  const isStale = ageMs !== undefined && ageMs > maxCachedQuoteAgeMs;
   return {
-    rate: currency === 'USD' ? 1 : (quote?.rate ?? fixedRates[currency]),
+    rate: currency === 'USD' ? 1 : (!isStale && quote ? quote.rate : fixedRates[currency]),
     quote,
-    isLive,
+    ageDays: ageMs === undefined ? undefined : Math.floor(ageMs / (24 * hour)),
+    isStale,
+    isEstimate: currency !== 'USD' && (!quote || isStale),
+    isLive: isLive && !isStale,
     busy,
     online,
     canRefresh: networkAllowed() && online && !busy && now - cache.attemptedAt >= hour,
@@ -184,12 +192,34 @@ export function useExchangeRate(currency: Currency) {
   };
 }
 
-export function conversionQuote(from: Currency, to: Currency) {
+export type ConversionQuote = {
+  rate: number;
+  // Oldest downloaded quote actually used; undefined for a pure estimate.
+  timestamp?: number;
+  // True when either side used the bundled offline estimate (no downloaded
+  // quote, or the downloaded quote was older than the staleness limit).
+  estimate: boolean;
+  // True when a downloaded quote existed but was too old to use.
+  staleQuoteIgnored: boolean;
+};
+
+export function conversionQuote(from: Currency, to: Currency, now = Date.now()): ConversionQuote {
   const { quotes } = snapshot.cache;
-  const old = from === 'USD' ? 1 : quotes[from]?.rate;
-  const next = to === 'USD' ? 1 : quotes[to]?.rate;
-  if (!old || !next) return;
-  const times = [from === 'USD' ? undefined : quotes[from]?.updatedAt, to === 'USD' ? undefined : quotes[to]?.updatedAt];
-  const timestamp = Math.min(...times.filter((time): time is number => time !== undefined));
-  return { rate: next / old, timestamp };
+  const side = (currency: Currency) => {
+    if (currency === 'USD') return { rate: 1, timestamp: undefined, estimate: false, stale: false };
+    const quote = quotes[currency];
+    if (quote && now - quote.updatedAt <= maxCachedQuoteAgeMs) {
+      return { rate: quote.rate, timestamp: quote.updatedAt, estimate: false, stale: false };
+    }
+    return { rate: fixedRates[currency], timestamp: undefined, estimate: true, stale: !!quote };
+  };
+  const old = side(from);
+  const next = side(to);
+  const times = [old.timestamp, next.timestamp].filter((time): time is number => time !== undefined);
+  return {
+    rate: next.rate / old.rate,
+    timestamp: times.length ? Math.min(...times) : undefined,
+    estimate: old.estimate || next.estimate,
+    staleQuoteIgnored: old.stale || next.stale,
+  };
 }
