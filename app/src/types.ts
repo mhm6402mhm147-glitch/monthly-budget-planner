@@ -65,4 +65,5 @@ export type Page =
   | 'subscriptions'
   | 'debts'
   | 'goals'
-  | 'assets';
+  | 'assets'
+  | 'analytics';

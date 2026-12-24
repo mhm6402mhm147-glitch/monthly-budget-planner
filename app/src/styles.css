@@ -1182,3 +1182,8 @@ dialog {
   .topbar, .bottom-bar { position: static; }
   main { overflow-y: auto; max-height: 100dvh; }
 }
+
+/* Analytics section (parity with the Python version). */
+.analytics-bar { padding: 6px 0; }
+.analytics-bar .row { border-bottom: 0; padding-bottom: 2px; }
+.analytics-bar .bar { margin: 2px 0 8px; }

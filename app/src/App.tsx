@@ -15,6 +15,7 @@ import { Subscriptions } from './components/Subscriptions';
 import { DebtPayoff } from './components/DebtPayoff';
 import { SavingsGoals } from './components/SavingsGoals';
 import { NetWorth } from './components/NetWorth';
+import { Analytics } from './components/Analytics';
 import { Settings } from './components/Settings';
 import { useUI, Panel } from './components/ui';
 import { Onboarding, PresetSection } from './components/Profiles';
@@ -34,6 +35,7 @@ const secondary: Array<[Page, string, string]> = [
   ['debts', 'Debt Payoff', '↓'],
   ['goals', 'Savings Goals', '◇'],
   ['assets', 'Net Worth', '◒'],
+  ['analytics', 'Analytics', '◔'],
 ];
 
 export default function App() {
@@ -123,6 +125,7 @@ export default function App() {
     debts: <DebtPayoff />,
     goals: <SavingsGoals />,
     assets: <NetWorth />,
+    analytics: <Analytics />,
   };
 
   return (
