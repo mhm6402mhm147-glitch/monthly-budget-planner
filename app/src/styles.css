@@ -980,7 +980,7 @@ input[type='month'] {
 
 @font-face {
   font-family: 'Jameel Noori Nastaliq';
-  src: url('./assets/fonts/JameelNooriNastaliq.ttf') format('truetype');
+  src: url('./assets/fonts/JameelNooriNastaliq.woff2') format('woff2');
   font-display: swap;
 }
 html[lang="ur"] :is(body, input, button, select, textarea) {
