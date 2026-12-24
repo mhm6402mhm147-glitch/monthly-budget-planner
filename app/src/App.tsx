@@ -178,6 +178,9 @@ export default function App() {
             />
           </label>
         </div>
+        {window.location.protocol === 'file:' && (
+          <p className="sub" role="status">{t('Opened as a file: data is saved in this browser for this file location. Moving or renaming the file, or switching browser, starts fresh — export JSON/CSV as backup.')}</p>
+        )}
         <section aria-label={t('Planner content')} key={[profile.id, page, preset, String(route.addTransaction)].join(':')}>
           {pages[page]}
         </section>
