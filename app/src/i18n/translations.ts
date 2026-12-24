@@ -465,6 +465,13 @@ const translations: Record<string, readonly string[]> = {
   "Value ($)":["Valeur ($)","Valor ($)","Waarde ($)","Wert ($)","Valore ($)","Valor ($)","القيمة ($)","价值（美元）","मूल्य ($)","مالیت ($)"],
   "What are you having?":["Qu’allez-vous manger ?","¿Qué vas a comer?","Wat ga je eten?","Was gibt es zu essen?","Cosa mangerai?","O que vai comer?","ماذا ستأكل؟","这餐吃什么？","आप क्या खाएँगे?","آپ کیا کھائیں گے؟"],
   "Payment ($)":["Paiement ($)","Pago ($)","Betaling ($)","Zahlung ($)","Pagamento ($)","Pagamento ($)","الدفعة ($)","还款金额（美元）","भुगतान ($)","ادائیگی ($)"],
+  "Analytics":["Analyses","Análisis","Analyses","Analysen","Analisi","Análises","التحليلات","分析","विश्लेषण","تجزیات"],
+  "Daily burn rate":["Dépense quotidienne moyenne","Gasto medio diario","Gemiddelde daguitgaven","Tagesausgaben im Schnitt","Spesa media giornaliera","Despesa média diária","متوسط الإنفاق اليومي","日均支出","औसत दैनिक खर्च","اوسط یومیہ خرچ"],
+  "Month-over-month":["Évolution mensuelle","Variación mensual","Maand-op-maand","Monatsvergleich","Variazione mensile","Variação mensal","التغير الشهري","环比变化","माह-दर-माह बदलाव","ماہ بہ ماہ تبدیلی"],
+  "Unusual expenses":["Dépenses inhabituelles","Gastos inusuales","Ongewone uitgaven","Ungewöhnliche Ausgaben","Spese insolite","Despesas invulgares","مصروفات غير معتادة","异常支出","असामान्य खर्च","غیر معمولی اخراجات"],
+  "Next-month forecast":["Prévision du mois prochain","Previsión del próximo mes","Prognose volgende maand","Prognose für den nächsten Monat","Previsione del mese prossimo","Previsão do próximo mês","توقعات الشهر القادم","下月预测","अगले माह का अनुमान","اگلے ماہ کی پیش گوئی"],
+  "No prior-month data.":["Aucune donnée pour le mois précédent.","Sin datos del mes anterior.","Geen gegevens over vorige maand.","Keine Daten für den Vormonat.","Nessun dato del mese precedente.","Sem dados do mês anterior.","لا توجد بيانات للشهر السابق.","暂无上月数据。","पिछले माह का डेटा नहीं है।","پچھلے ماہ کا ڈیٹا نہیں ہے۔"],
+  "No unusual expenses flagged.":["Aucune dépense inhabituelle détectée.","No se detectaron gastos inusuales.","Geen ongewone uitgaven gevonden.","Keine ungewöhnlichen Ausgaben erkannt.","Nessuna spesa insolita rilevata.","Nenhuma despesa invulgar detetada.","لم يُرصد إنفاق غير معتاد.","未标记异常支出。","कोई असामान्य खर्च नहीं मिला।","کوئی غیر معمولی خرچ نہیں ملا۔"],
   "Contribution ($)":["Versement ($)","Aporte ($)","Storting ($)","Einzahlung ($)","Versamento ($)","Contribuição ($)","المساهمة ($)","存入金额（美元）","योगदान ($)","جمع رقم ($)"]
 };
 export const isLanguage = (value: unknown): value is Language => typeof value === 'string' && Object.hasOwn(languages, value);
