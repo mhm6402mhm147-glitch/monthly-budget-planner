@@ -987,3 +987,198 @@ html[lang="ur"] :is(body, input, button, select, textarea) {
   font-family: 'Jameel Noori Nastaliq', 'Planner Arabic', 'Planner Sans', sans-serif;
   line-height: 1.9;
 }
+
+/* ------------------------------------------------------------------ */
+/* Web branch: one layout system for every device and aspect ratio.   */
+/* Phone portrait, phone landscape, tablet, laptop and ultrawide     */
+/* all run the same features; only arrangement and density change.   */
+/* ------------------------------------------------------------------ */
+:root {
+  --content-max: 1450px;
+  --gutter: clamp(14px, 4vw, 52px);
+  --gap: clamp(10px, 1.6vw, 18px);
+  --radius: clamp(13px, 1.4vw, 19px);
+  --touch: 44px;
+}
+html { -webkit-text-size-adjust: 100%; }
+html, body { overflow-x: clip; }
+body { font-size: clamp(14px, 10px + 0.35vw, 17px); }
+img, svg, video, canvas { max-width: 100%; height: auto; }
+.profile-shell { min-height: 100dvh; }
+main, .top-inner { max-width: var(--content-max); }
+main {
+  padding-inline: max(var(--gutter), env(safe-area-inset-left, 0px)) max(var(--gutter), env(safe-area-inset-right, 0px));
+}
+.top-inner {
+  padding-inline: max(var(--gutter), env(safe-area-inset-left, 0px)) max(var(--gutter), env(safe-area-inset-right, 0px));
+}
+.card, .panel { border-radius: var(--radius); }
+.cards, .split, .dashboard-grid, .stack { gap: var(--gap); }
+h1 { font-size: clamp(26px, 18px + 2.2vw, 48px); }
+h2 { font-size: clamp(16px, 13px + 0.7vw, 24px); }
+
+/* Nothing may force the page wider than the screen. */
+main :is(.cards, .split, .dashboard-grid, .stack, .row, .heading, .filters, .chart-layout) > * { min-width: 0; }
+.hero { flex-wrap: wrap; }
+.hero > * { min-width: 0; }
+.row { flex-wrap: wrap; }
+.month-bar, .profile-switch { flex-wrap: wrap; }
+.profile-switch select { flex: 1 1 180px; min-width: 0; }
+.settings-form > * { flex: 1 1 140px; min-width: 0; }
+.settings-form input { width: 100%; }
+.filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); }
+.filters label:first-child { grid-column: span 2; }
+.weeks { grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr)); }
+.profile-form { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+
+/* Tables scroll inside their panel, never the page. */
+.table-scroll { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; max-width: 100%; }
+.table-scroll table { min-width: min(620px, 160vw); }
+th, td { overflow-wrap: anywhere; }
+
+/* Dialogs fit any screen, including short landscape phones. */
+dialog {
+  width: min(560px, calc(100dvw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  margin: auto;
+}
+
+/* Comfortable touch targets on touch devices. */
+@media (pointer: coarse) {
+  .btn, nav button, input, select, textarea, summary { min-height: var(--touch); }
+  .btn.small { min-height: 40px; }
+  input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; }
+}
+
+/* Small phones: two compact stat cards, tighter hero, stacked chart. */
+@media (max-width: 700px) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filters label:first-child { grid-column: 1 / -1; }
+  .hero { min-height: 0; }
+  .chart-layout { grid-template-columns: minmax(92px, 128px) minmax(0, 1fr); }
+}
+@media (max-width: 380px) {
+  .cards { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .card { padding: 12px; }
+  .card strong { font-size: clamp(17px, 5.4vw, 21px); }
+  .bottom-bar button { font-size: 10px; }
+}
+@media (max-width: 340px) {
+  .chart-layout { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .legend { width: 100%; }
+}
+
+/* Tall portrait screens (modern phones, portrait tablets). */
+@media (max-aspect-ratio: 3/5) {
+  .hero { align-items: flex-start; }
+  .dashboard-grid { gap: 12px; }
+}
+
+/* Tablets and small laptops. */
+@media (min-width: 701px) and (max-width: 1099px) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bottom-bar nav { max-width: 760px; }
+}
+/* Landscape tablets get the two-column dashboard back. */
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+  .split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Landscape phones: short height, wide ratio. Navigation becomes a
+   slim side rail so vertical space belongs to the content. */
+@media (max-height: 520px) and (min-aspect-ratio: 8/5) {
+  :root { --footer-space: 0px; }
+  .profile-shell {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: 'rail-top main' 'rail-nav main';
+    min-height: 100dvh;
+  }
+  .topbar { grid-area: rail-top; position: static; }
+  .top-inner { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 8px; }
+  .topbar .brand strong { display: none; }
+  .topbar .brand { justify-content: center; }
+  #more-menu { justify-content: center; font-size: 11px; padding: 6px 4px; }
+  .more-nav { position: fixed; inset-inline-start: 92px; inset-inline-end: auto; top: 8px; max-height: calc(100dvh - 16px); }
+  main { grid-area: main; width: 100%; padding-block: 14px 24px; overflow-y: auto; max-height: 100dvh; }
+  .bottom-bar {
+    grid-area: rail-nav; position: static; border-top: 0;
+    padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+  }
+  .bottom-bar nav { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .bottom-bar button { min-height: 52px; font-size: 10px; }
+  .hero { min-height: 0; padding-block: 16px; }
+  .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .month-bar { margin-bottom: 10px; }
+}
+
+/* Laptops and desktops: sidebar navigation, wider content. */
+@media (min-width: 1100px) and (min-aspect-ratio: 11/10) {
+  :root { --footer-space: 0px; --content-max: 1560px; }
+  .profile-shell {
+    display: grid;
+    grid-template-columns: 252px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: 'side-top main' 'side-nav main';
+    min-height: 100dvh;
+  }
+  .topbar { grid-area: side-top; position: sticky; top: 0; }
+  .top-inner { flex-direction: column; align-items: stretch; gap: 14px; padding: 20px 16px 10px; }
+  .topbar .brand { font-size: 17px; }
+  #more-menu { width: 100%; justify-content: space-between; }
+  .more-nav { position: static; min-width: 0; max-width: none; max-height: 52dvh; margin-top: 8px; box-shadow: none; }
+  main { grid-area: main; width: 100%; padding-block: 26px 44px; }
+  .bottom-bar {
+    grid-area: side-nav; position: sticky; top: 0; align-self: start;
+    border-top: 0; box-shadow: none; padding: 10px 12px 20px;
+    max-height: 100dvh; overflow-y: auto;
+  }
+  .bottom-bar nav { grid-template-columns: minmax(0, 1fr); gap: 6px; max-width: none; }
+  .bottom-bar button {
+    grid-template-columns: 24px minmax(0, 1fr);
+    justify-items: start; align-items: center; text-align: start;
+    min-height: 48px; padding: 8px 12px; font-size: 14px;
+  }
+  [dir='rtl'] .bottom-bar button { text-align: start; }
+  .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .setup-shell { margin-top: 8dvh; }
+}
+
+/* Ultrawide: use the width, keep line lengths readable. */
+@media (min-width: 2000px) and (min-aspect-ratio: 2/1) {
+  :root { --content-max: 1880px; --gutter: 64px; }
+  body { font-size: 17px; }
+  .dashboard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .dashboard-grid > .cards { grid-column: 1 / -1; }
+  .hero { min-height: 210px; }
+}
+
+/* Very tall/narrow windows (split-screen, foldables folded). */
+@media (max-width: 520px) and (min-aspect-ratio: 1/2) {
+  .month-bar label { flex: 1 1 100%; }
+  .profile-switch select { flex-basis: 100%; }
+}
+
+/* Rail/sidebar polish from screenshot review. */
+.profile-switch select { max-width: 440px; }
+@media (max-height: 520px) and (min-aspect-ratio: 8/5) {
+  .profile-shell { grid-template-columns: 96px minmax(0, 1fr); }
+  #more-menu { font-size: 10px; gap: 4px; white-space: normal; text-align: center; }
+  .more-nav { inset-inline-start: 104px; }
+  .bottom-bar button { overflow-wrap: normal; word-break: normal; hyphens: none; font-size: 10px; }
+}
+@media (min-width: 1100px) and (min-aspect-ratio: 11/10) {
+  .bottom-bar { align-self: stretch; max-height: none; }
+  .topbar { align-self: stretch; }
+}
+@media (min-width: 1100px) and (min-aspect-ratio: 11/10) {
+  /* Sidebar stays put; only the content column scrolls. */
+  .profile-shell { height: 100dvh; }
+  .topbar, .bottom-bar { position: static; }
+  main { overflow-y: auto; max-height: 100dvh; }
+}
