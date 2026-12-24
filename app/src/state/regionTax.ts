@@ -10,13 +10,42 @@ function stateRate(code: string, label: string, rate: number) {
   const scope = ['CA','NV'].includes(code) ? 'statewide minimum' : 'state-level reference';
   return [{ label: label + ' · ' + scope + ' (local rates may apply)', rate }];
 }
+type Publication = { source: string; effective: string; rates: { label: string; rate: number }[]; pattern?: string };
+const published: Partial<Record<string, Publication>> = coverage.published;
+const hst = Object.entries(coverage.canadaHst);
+const normalized = (text: string) => text.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+
+function publication(country: string, region: string): Publication | undefined {
+  const key = normalized(region);
+  const entry = published[country];
+  if (country === 'CA' && entry) {
+    const province = hst.find(([code, [name]]) => code.toLowerCase() === key || normalized(String(name)) === key);
+    if (province) {
+      const [, [name, rate]] = province;
+      return { ...entry, rates: [{ label: name + ' HST', rate: Number(rate) }] };
+    }
+  }
+  return entry;
+}
+
 export function referenceSnapshot(country: string, region: string) {
   if (country === 'PK' || country === 'IN') {
     const publication = country === 'PK' ? coverage.pakistan : coverage.india;
     return { ...publication, updated: 0 };
   }
   const selected = country === 'US' && state(region);
-  if (!selected) return undefined;
+  if (!selected) {
+    if (country === 'US') return {
+      source: coverage.usSource, effective: 'Reference table checked 2026-11-28', updated: 0,
+      rates: states.flatMap(([code, [label, rate]]) => stateRate(code, label, rate)), requiresSelection: true,
+    };
+    const reference = publication(country, region);
+    if (reference) {
+      const { source, effective, rates } = reference;
+      return { source, effective, rates, updated: 0 };
+    }
+    return undefined;
+  }
   const [code, [label, rate]] = selected;
   return { source: code === 'CA' ? californiaSource : coverage.usSource, effective: 'Reference table checked 2026-11-28', updated: 0, rates: stateRate(code, label, rate) };
 }
@@ -26,7 +55,7 @@ async function download(url: string) {
   if (!response.ok) throw new Error('Publication unavailable');
   return response;
 }
-async function pdfText(url: string, limit: number) {
+async function pdfText(url: string, limit: number, start = 1) {
   const pdf = await import('pdfjs-dist');
   const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
   pdf.GlobalWorkerOptions.workerSrc = worker.default;
@@ -35,7 +64,7 @@ async function pdfText(url: string, limit: number) {
   const document = await pdf.getDocument({ data }).promise;
   try {
     const pages: string[] = [];
-    for (let index = 1; index <= Math.min(limit, document.numPages); index++) {
+    for (let index = start; index <= Math.min(limit, document.numPages); index++) {
       const page = await document.getPage(index);
       const content = await page.getTextContent();
       pages.push(content.items.map(item => 'str' in item ? item.str : '').join(' '));
@@ -45,7 +74,29 @@ async function pdfText(url: string, limit: number) {
     await document.destroy();
   }
 }
+export function hasRegionalFeed(country: string, region: string) {
+  return ['PK', 'IN', 'NG'].includes(country) || (country === 'US' && !!state(region)) ||
+    !!publication(country, region)?.pattern;
+}
+
 export async function fetchRegionalReference(country: string, region: string) {
+  const reference = publication(country, region);
+  if (reference?.pattern || country === 'NG' && reference) {
+    const pattern = country === 'NG' ? 'VAT shall be charged on the value of all taxable supplies at the rate of\\s*(\\d+(?:[.,]\\d+)?)\\s*%' : reference.pattern!;
+    let text: string;
+    if (country === 'NG') text = await pdfText(reference.source, 96, 70);
+    else {
+      const document = new DOMParser().parseFromString(await (await download(reference.source)).text(), 'text/html');
+      document.querySelectorAll('script,style').forEach(element => element.remove());
+      text = document.body.textContent?.replace(/\s+/g, ' ') ?? '';
+    }
+    const match = text.match(new RegExp(pattern, 'i'));
+    const raw = match?.[1];
+    if (!raw) throw new Error('Standard rate could not be verified');
+    const chinese: Record<string, number> = { 十二: 12, 十三: 13, 十四: 14, 十五: 15, 十六: 16 };
+    const rate = chinese[raw] ?? Number(raw.replace(',', '.'));
+    return { source: reference.source, rates: [{ label: reference.rates[0].label, rate }] };
+  }
   if (country === 'PK') {
     const { index, source: baseline, effective } = coverage.pakistan;
     let source = baseline;

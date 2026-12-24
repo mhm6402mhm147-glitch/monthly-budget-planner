@@ -1,9 +1,10 @@
+import { convertData, presetDetails, sectionDetails, updateLink } from './linkedLedger';
 import { useSyncExternalStore } from 'react';
 import { isCurrency, type Currency } from '../utils/currency';
 import { demoData } from '../data/demoData';
 import { isLanguage, type Language } from '../i18n/translations';
 import type { Collection, PlannerState, RecordOf } from '../types';
-import { billKey, categoryOf, challengeWeeks } from '../utils/calculations';
+import { billKey, categoryOf, challengeWeeks, dueDate, weekAmount } from '../utils/calculations';
 
 import { defaultColors, uid, profileTypes, hex, type Profile, type Workspace, type NewProfile } from './profileData';
 
@@ -21,8 +22,6 @@ const collections = [
   'debts',
   'goals',
   'assets',
-  'meals',
-  'groceries',
 ] as const;
 const validMonth = (value: string) => /^(?!0)\d{4}-(0[1-9]|1[0-2])$/.test(value);
 
@@ -36,20 +35,29 @@ function requireData(value: unknown): PlannerState {
       data.customCategories.some(name => typeof name !== 'string' || !name.trim() || name.length > 100))) {
     throw new Error('Invalid transaction categories');
   }
+  if (data.challengeAmounts !== undefined && (!Array.isArray(data.challengeAmounts) || data.challengeAmounts.length !== 52 ||
+      data.challengeAmounts.some(value => !Number.isSafeInteger(value) || value < 0))) throw new Error('Invalid challenge amounts');
   for (const key of [...collections, 'paychecks'] as const) {
     const rows = data[key];
     if (!Array.isArray(rows)) throw new Error('Invalid profile collection: ' + key);
     for (const record of rows) {
       if (!record || typeof record.id !== 'string' || typeof record.name !== 'string') throw new Error('Invalid record');
-      for (const field of ['amount', 'target', 'essentials', 'savings', 'other', 'qty', 'day'] as const) {
+      for (const field of ['amount', 'target', 'essentials', 'savings', 'other', 'day'] as const) {
         if (field in record && (!Number.isSafeInteger(record[field as keyof typeof record]) || Number(record[field as keyof typeof record]) < 0))
           throw new Error('Invalid amount or count');
       }
+      if ('linked' in record && record.linked !== undefined &&
+          (!record.linked || typeof record.linked.source !== 'string' || typeof record.linked.record !== 'string'))
+        throw new Error('Invalid transaction link');
+      if ('deadline' in record && record.deadline && (typeof record.deadline !== 'string' || !validMonth(record.deadline)))
+        throw new Error('Invalid target month');
       if ('date' in record && (typeof record.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(record.date) ||
           !Number.isFinite(Date.parse(record.date)))) throw new Error('Invalid date');
     }
   }
-  return data;
+  const { meals: _meals, groceries: _groceries, ...active } = data as PlannerState & { meals?: unknown; groceries?: unknown };
+  return { ...active, transactions: active.transactions.filter(row =>
+    row.linked?.source !== 'meals' && row.linked?.source !== 'groceries') };
 }
 
 function makeProfile(options: NewProfile): Profile {
@@ -74,7 +82,7 @@ function readWorkspace(value: unknown): Workspace {
         !profileTypes.includes(p.type) || typeof p.country !== 'string' || typeof p.region !== 'string')
       throw new Error('Invalid profile');
     ids.add(p.id);
-    requireData(p.data);
+    p.data = requireData(p.data);
     const c = p.colors;
     if (!c || ![c.primary, c.accent, c.background].every(hex) || !c.sections ||
         !Object.values(c.sections).every(hex)) throw new Error('Invalid color values');
@@ -92,8 +100,14 @@ function load() {
   let all: Workspace = { format: 'budget-profiles-v2', active: demo.id, profiles: [demo], onboarded: false };
   try {
     const saved = localStorage.getItem(storageKey);
-    if (saved) all = readWorkspace(JSON.parse(saved));
-    else {
+    if (saved) {
+      all = readWorkspace(JSON.parse(saved));
+      const canonical = JSON.stringify(all);
+      if (canonical !== saved) {
+        try { localStorage.setItem(storageKey, canonical); }
+        catch { status = 'Storage unavailable. Changes are temporary.'; }
+      }
+    } else {
       const old = localStorage.getItem(legacyKey);
       if (old) {
         const legacy = JSON.parse(old) as Omit<PlannerState, 'settings'> & { settings?: Partial<PlannerState['settings']> };
@@ -146,11 +160,6 @@ export function usePlanner() {
   return useSyncExternalStore(subscribe, () => snapshot);
 }
 
-function changeRecords<K extends Collection>(key: K, transform: (rows: RecordOf<K>[]) => RecordOf<K>[]) {
-  const { data } = snapshot;
-  commit({ ...data, [key]: transform(data[key] as RecordOf<K>[]) });
-}
-
 export const planner = {
   finishSetup() { workspace = { ...workspace, onboarded: true }; publish(); },
   switchProfile(id: string) {
@@ -163,6 +172,28 @@ export const planner = {
     publish();
   },
   updateProfile,
+  savePreset(section: string, rows: Profile['records'][string]) {
+    const { profile, data } = snapshot;
+    const previous = profile.records[section] ?? [];
+    let transactions = data.transactions;
+    const source = 'preset/' + section;
+    for (const row of previous) if (!rows.some(item => item.id === row.id)) transactions = updateLink(transactions, source, row.id);
+    for (const row of rows) transactions = updateLink(
+      transactions, source, row.id, presetDetails(section, row), !previous.some(item => item.id === row.id),
+    );
+    updateProfile({ records: { ...profile.records, [section]: rows }, data: { ...data, transactions } });
+  },
+  adjustTarget(key: 'goals' | 'debts', id: string, amount: number) {
+    const { data } = snapshot;
+    const record = data[key].find(row => row.id === id);
+    if (!record || amount <= 0 || (key === 'debts' && amount > record.amount)) return;
+    const nextAmount = record.amount + (key === 'goals' ? amount : -amount);
+    commit({ ...data, [key]: data[key].map(row => row.id === id ? { ...row, amount: nextAmount } : row),
+      transactions: updateLink(data.transactions, key + '-activity', uid(), {
+        name: record.name, amount, date: data.month + '-01', type: 'Expense',
+        category: key === 'goals' ? 'Savings contribution' : 'Debt payment',
+      }, true) });
+  },
   addCategory(name: string) {
     const { data } = snapshot;
     commit({ ...data, customCategories: [...(data.customCategories ?? []), name] });
@@ -192,18 +223,17 @@ export const planner = {
     const { data } = snapshot;
     const rows = data[key] as RecordOf<K>[];
     const previous = rows.find((row) => row.id === record.id);
-    const next = {
-      ...data,
-      [key]: previous
-        ? rows.map((row) => (row.id === record.id ? record : row))
-        : [
-            ...rows,
-            {
-              ...record,
-              id: globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2),
-            },
-          ],
-    };
+    if (previous && key === 'transactions' && (previous as PlannerState['transactions'][number]).linked) return;
+    const row = previous ? record : { ...record, id: uid() };
+    const next = { ...data, [key]: previous ? rows.map(item => item.id === row.id ? row : item) : [...rows, row] };
+    const details = sectionDetails(data, key, row);
+    if (details) {
+      const linked = data.transactions.find(tx => tx.linked?.source === key && tx.linked.record === row.id);
+      if (linked && (key === 'goals' || key === 'debts') && previous && 'amount' in previous) {
+        details.amount = Math.max(0, linked.amount + details.amount - previous.amount);
+      }
+      next.transactions = updateLink(data.transactions, key, row.id, details, !previous);
+    }
     if (key === 'budgets' && previous?.name !== record.name && previous && 'month' in previous) {
       next.transactions = data.transactions.map((entry) =>
         entry.type === 'Expense' && entry.date.startsWith(previous.month) && categoryOf(entry) === previous.name
@@ -214,29 +244,53 @@ export const planner = {
     commit(next);
   },
   remove<K extends Collection>(key: K, id: string) {
-    if (key === 'bills') {
-      const { data } = snapshot;
-      const paidBills = Object.fromEntries(Object.entries(data.paidBills).filter(([key]) => !key.endsWith('/' + id)));
-      commit({ ...data, paidBills, bills: data.bills.filter((bill) => bill.id !== id) });
-    } else changeRecords(key, (rows) => rows.filter((row) => row.id !== id));
+    const { data } = snapshot;
+    if (key === 'transactions' && data.transactions.find(row => row.id === id)?.linked) return;
+    if (key === 'transactions') {
+      commit({ ...data, transactions: data.transactions.filter(row => row.id !== id) });
+      return;
+    }
+    const paidBills = key === 'bills' ? Object.fromEntries(Object.entries(data.paidBills).filter(([value]) => !value.endsWith('/' + id))) : data.paidBills;
+    commit({ ...data, paidBills, [key]: (data[key] as RecordOf<K>[]).filter(row => row.id !== id),
+      transactions: updateLink(data.transactions, key, id) });
   },
   toggleBill(id: string, month: string) {
     const { data } = snapshot;
     const key = billKey(id, month);
-    commit({ ...data, paidBills: { ...data.paidBills, [key]: !data.paidBills[key] } });
+    const paid = !data.paidBills[key];
+    const bill = data.bills.find(row => row.id === id);
+    const included = data.transactions.some(row => row.linked?.source === 'bills' && row.linked.record === id && row.date.startsWith(month));
+    const transaction = paid && bill && !included ? {
+      name: bill.name, date: dueDate(bill.day, month), amount: bill.amount, type: 'Expense' as const, category: 'Bills',
+    } : undefined;
+    commit({ ...data, paidBills: { ...data.paidBills, [key]: paid },
+      transactions: updateLink(data.transactions, 'bill-payment', key, transaction, true) });
   },
   toggleWeek(week: number) {
     const { data } = snapshot;
     if (!challengeWeeks.includes(week)) return;
     const weeks = data.weeks.includes(week) ? data.weeks.filter((value) => value !== week) : [...data.weeks, week];
-    commit({ ...data, weeks });
+    commit({ ...data, weeks, transactions: updateLink(data.transactions, 'challenge', String(week),
+      weeks.includes(week) ? { name: 'Savings challenge · ' + week, date: data.month + '-01', amount: weekAmount(week, data),
+        category: 'Savings contribution', type: 'Expense' } : undefined, true) });
   },
   setMonth(month: string) {
     if (validMonth(month)) commit({ ...snapshot.data, month });
   },
-  setCurrency(currency: Currency) {
-    const { data } = snapshot;
-    commit({ ...data, settings: { ...data.settings, currency } });
+  convertCurrency(currency: Currency, from: Currency, rate: number) {
+    const { profile, data } = snapshot;
+    if (data.settings.currency !== from || currency === from || !Number.isFinite(rate) || rate <= 0) return;
+    const { next, money } = convertData(data, rate);
+    next.transactions = next.transactions.map(tx => {
+      if (tx.linked?.source === 'paychecks') {
+        const item = next.paychecks.find(row => row.id === tx.linked?.record);
+        if (item) return { ...tx, amount: item.amount };
+      }
+      return tx;
+    });
+    const records = Object.fromEntries(Object.entries(profile.records).map(([key, rows]) =>
+      [key, rows.map(row => ({ ...row, amount: money(row.amount) }))]));
+    updateProfile({ records, data: { ...next, settings: { ...data.settings, currency } } });
   },
   setLanguage(language: Language) {
     const { data } = snapshot;

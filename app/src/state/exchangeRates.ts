@@ -183,3 +183,13 @@ export function useExchangeRate(currency: Currency) {
     nextRefresh: cache.attemptedAt + hour,
   };
 }
+
+export function conversionQuote(from: Currency, to: Currency) {
+  const { quotes } = snapshot.cache;
+  const old = from === 'USD' ? 1 : quotes[from]?.rate;
+  const next = to === 'USD' ? 1 : quotes[to]?.rate;
+  if (!old || !next) return;
+  const times = [from === 'USD' ? undefined : quotes[from]?.updatedAt, to === 'USD' ? undefined : quotes[to]?.updatedAt];
+  const timestamp = Math.min(...times.filter((time): time is number => time !== undefined));
+  return { rate: next / old, timestamp };
+}

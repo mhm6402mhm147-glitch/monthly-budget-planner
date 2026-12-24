@@ -1,10 +1,10 @@
-import { fetchRegionalReference, referenceSnapshot } from './regionTax';
+import { fetchRegionalReference, hasRegionalFeed, referenceSnapshot } from './regionTax';
 import { useNetworkPolicy } from './permission';
 import { useEffect, useState } from 'react';
 import { countries } from './profileData';
 
 type Rate = { label: string; rate: number };
-type TaxResult = { source: string; rates: Rate[]; updated: number; effective?: string };
+type TaxResult = { source: string; rates: Rate[]; updated: number; effective?: string; requiresSelection?: boolean };
 const promises = new Map<string, Promise<TaxResult>>();
 const keyFor = (country: string, region: string) => 'planner-tax-v2/' + JSON.stringify([country, region]);
 
@@ -21,6 +21,8 @@ export function taxLookup(country: string, region: string) {
 }
 
 async function fetchTax(country: string, region: string): Promise<TaxResult> {
+  const fallback = referenceSnapshot(country, region);
+  if (fallback && (country === 'BR' || 'requiresSelection' in fallback && fallback.requiresSelection)) return fallback;
   const provider = import.meta.env.VITE_TAX_FEED_URL;
   let value: { rates: Rate[]; source: string; effective?: string };
   if (provider) {
@@ -30,7 +32,7 @@ async function fetchTax(country: string, region: string): Promise<TaxResult> {
     const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error('Tax provider did not return rates');
     value = await response.json();
-  } else if (referenceSnapshot(country, region)) {
+  } else if (hasRegionalFeed(country, region)) {
     const result = await fetchRegionalReference(country, region);
     if (!result) throw new Error('No regional rates');
     value = result;
@@ -83,23 +85,24 @@ export function useTax(country: string, region: string) {
   const key = keyFor(country, region);
   const [state, setState] = useState<{ key: string; result?: TaxResult; status: 'checking' | 'live' | 'unavailable' | 'snapshot' }>({ key, status: 'checking' });
   useEffect(() => {
+    if (country === 'BR') return;
     let active = true;
+    const cached = () => {
+      try {
+        const result = JSON.parse(localStorage.getItem(key) ?? 'null') as TaxResult | null;
+        return result && new URL(result.source).protocol === 'https:' && Array.isArray(result.rates) ? result : undefined;
+      } catch { return undefined; }
+    };
     function update() {
-      const cached = () => {
-        try {
-          const result = JSON.parse(localStorage.getItem(key) ?? 'null') as TaxResult | null;
-          return result && new URL(result.source).protocol === 'https:' && Array.isArray(result.rates) ? result : undefined;
-        } catch { return undefined; }
-      };
-      setState({ key, result: cached(), status: 'checking' });
+      setState({ key, result: cached() ?? referenceSnapshot(country, region), status: 'checking' });
       taxLookup(country, region).then(
-        result => { if (active) setState({ key, result, status: 'live' }); },
+        result => { if (active) setState({ key, result, status: result.updated ? 'live' : 'snapshot' }); },
         () => { if (active) { const result = cached() ?? referenceSnapshot(country, region); setState({ key, result, status: result?.updated === 0 ? 'snapshot' : 'unavailable' }); } },
       );
     }
     if (permission !== 'allow') {
-      const result = referenceSnapshot(country, region);
-      setState({ key, result, status: result ? 'snapshot' : 'unavailable' });
+      const result = cached() ?? referenceSnapshot(country, region);
+      setState({ key, result, status: result?.updated === 0 ? 'snapshot' : 'unavailable' });
       return;
     }
     update();
@@ -107,5 +110,6 @@ export function useTax(country: string, region: string) {
     window.addEventListener('online', retry);
     return () => { active = false; window.removeEventListener('online', retry); };
   }, [key, country, region, permission]);
-  return state.key === key ? state : { key, status: 'checking' as const };
+  if (country === 'BR') return { key, status: 'snapshot' as const, result: referenceSnapshot(country, region) };
+  return state.key === key ? state : { key, status: 'checking' as const, result: referenceSnapshot(country, region) };
 }

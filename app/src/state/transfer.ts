@@ -80,7 +80,7 @@ export function fromCsv(text: string, currency: string): Transaction[] {
     const day = new Date(date);
     if (extra.length !== (includesPayment ? 1 : 0) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(+day) ||
         day.toISOString().slice(0, 10) !== date || !name.trim() || (type !== 'Income' && type !== 'Expense') ||
-        !/^\d+(\.\d{1,2})?$/.test(amount) || !Number.isSafeInteger(cents) || cents <= 0 || code !== currency) {
+        !/^\d+(\.\d{1,2})?$/.test(amount) || !Number.isSafeInteger(cents) || cents < 0 || code !== currency) {
       throw new Error('Invalid transaction or different currency on CSV row ' + (i + 2) + '.');
     }
     return { id: '', date, type, category, name, amount: cents, paymentMethod: extra[0] };
