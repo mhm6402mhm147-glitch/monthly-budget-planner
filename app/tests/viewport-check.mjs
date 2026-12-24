@@ -95,6 +95,15 @@ try {
     await page.waitForTimeout(250);
     const tableOverflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
     assert.equal(tableOverflow, false, `${label}: transactions page overflows`);
+    // Analytics section must be reachable and fit at this size too.
+    await page.locator('#more-menu').click();
+    await page.getByRole('button', { name: 'Analytics', exact: true }).click();
+    await page.getByRole('heading', { name: 'Analytics', exact: true }).waitFor();
+    await page.getByText('Daily burn rate', { exact: true }).first().waitFor();
+    await page.getByText('Next-month forecast', { exact: true }).first().waitFor();
+    const analyticsOverflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+    assert.equal(analyticsOverflow, false, `${label}: analytics page overflows`);
+    await page.screenshot({ path: `${shots}analytics-${width}x${height}.png` });
     await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
     console.log(`PASS ${label} ${width}x${height} cards=${report.cards} donutOffset=${report.donutOffset.toFixed(2)}px nav=${report.nav.map(n => n.h).join('/')}px`);
     await page.close();
