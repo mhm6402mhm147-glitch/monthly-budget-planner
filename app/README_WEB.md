@@ -2,7 +2,9 @@
 
 This branch is the web-based version of Monthly Budget Planner. It is the
 same app with every feature — profiles, transactions, budgets, bills,
-paychecks, subscriptions, debts, savings goals, net worth, tax references
+paychecks, subscriptions, debts, savings goals, net worth, analytics
+(daily burn rate, spending by category, month-over-month, unusual
+expenses, next-month forecast), tax references
 for 41 countries including the Brazil state table, preset sections,
 11 languages with Urdu RTL in Jameel Noori Nastaliq, local-only data with
 JSON/CSV export and import. Nothing is removed or reduced for smaller
@@ -61,6 +63,7 @@ npm run build
 node tests/viewport-check.mjs   # 360x740, 740x360, 768x1024, 1024x768,
                                 # 1366x768, 1920x1080, 3440x1440
 node tests/react-ui.mjs         # full feature/UI regression test
+node tests/analytics-check.mjs  # analytics values vs the Python version
 ```
 
 The viewport check asserts at every size: no horizontal page overflow,
