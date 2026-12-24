@@ -1,0 +1,8 @@
+Jameel Noori Nastaleeq, version 1 (2008), original unmodified font.
+
+Embedded notice: This Font Is Free Of Charge For Urdu Lovers.
+Embedded designer: Urdu Lover.
+
+Source:
+https://github.com/wahibhaq/urdu-font-comparator-app/blob/master/app/src/main/assets/fonts/JameelNooriNastaleeq.ttf
+The font retains its own embedded notice and is separate from the application code.
