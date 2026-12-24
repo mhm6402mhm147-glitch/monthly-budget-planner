@@ -19,13 +19,18 @@ let browser;
 let page;
 let log = '';
 const existingProfile = process.argv.includes('--existing-profile');
+const defaultBrazilRegion = process.argv.includes('--brazil-national');
+const brazilProfile = defaultBrazilRegion || process.argv.includes('--brazil');
 try {
-  if (existingProfile) runPython(`
+  if (existingProfile || brazilProfile) runPython(`
 from src.database import Database
 from src.profiles import Profiles
 profiles = Profiles(Database())
-profiles.create("Studio", "Business", "PK", "Punjab", "PKR", "en")
-profiles.switch("original")
+if ${brazilProfile ? 'True' : 'False'}:
+    profiles.create("Brazil example", "Personal", "BR", "${defaultBrazilRegion ? "" : "São Paulo"}", "USD", "en")
+else:
+    profiles.create("Studio", "Business", "PK", "Punjab", "PKR", "en")
+    profiles.switch("original")
 profiles.state["onboarded"] = True
 profiles.save()
 `);
@@ -61,7 +66,7 @@ profiles.save()
   await accessibilitySwitch.waitFor({ state: 'attached', timeout: 25000 });
   await accessibilitySwitch.dispatchEvent('click');
   const button = name => page.getByRole('button', { name, exact: true });
-  if (existingProfile) await button('Keep rates offline').click();
+  if (existingProfile || brazilProfile) await button('Keep rates offline').click();
 
   const demoTotals = async () => {
     await page.getByRole('group', { name: 'Monthly cash flow Income $3,550 Expenses $2,131 Net $1,419' }).waitFor();
@@ -74,7 +79,19 @@ profiles.save()
     await page.getByRole('group', { name: `Previous month ${currency}` }).waitFor();
   };
 
-  if (!existingProfile) {
+  if (brazilProfile) {
+    await page.getByRole('button', { name: /More sections/ }).click();
+    await page.getByRole('menuitem', { name: 'Tax references', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Purchase price including tax', exact: true }).click();
+    await sleep(220);
+    await page.keyboard.type('100', { delay: 40 });
+    await page.getByRole('group', {
+      name: /Tax references.*Estimated tax: \$25\.58 · Total including tax: \$100(?:\.00)? ICMS \$18(?:\.00)? · PIS \$1\.35 · COFINS \$6\.23/,
+    }).waitFor();
+    const snapshot = await page.locator('body').ariaSnapshot();
+    assert.match(snapshot, defaultBrazilRegion ? /São Paulo is the example when no state is selected/ : /São Paulo general internal ICMS rate is preset at 18%/);
+    console.log('Brazil UI verified: São Paulo purchase estimate and breakdown' + (defaultBrazilRegion ? ' with no state selected.' : '.'));
+  } else if (!existingProfile) {
     const steps = ['Name your profile', 'Choose a profile type', 'Choose your country',
       'Choose your state or province', 'Choose your profile currency', 'Choose your language',
       'Choose your colors', 'Explore the demo'];
@@ -183,7 +200,7 @@ import json
 from src.database import Database
 from src.profiles import Profiles
 profiles = Profiles(Database())
-record = profiles.database(profiles.active).rows("transactions")[0]
+record = next(item for item in profiles.database(profiles.active).rows("transactions") if item["description"] == "Local test purchase")
 print(json.dumps([record["description"], record["category"], record["amount_minor"]]))
 `);
     assert.deepEqual(JSON.parse(transaction), ['Local test purchase', 'A Studio supplies', 200000]);
