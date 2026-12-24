@@ -72,7 +72,7 @@ export function Transactions({ openNew = false }: { openNew?: boolean }) {
         items={[
           { label: t('Income'), value: money(income) },
           { label: t('Expenses'), value: money(expenses) },
-          { label: t(net < 0 ? 'Debt owed' : 'Net'), value: money(Math.abs(net)), accent: true },
+          { label: t(net < 0 ? 'Debt owed' : 'Net'), value: money(Math.abs(net)), accent: true, detail: net < 0 ? t('Monthly cash-flow shortfall') : undefined },
         ]}
       />
       <Panel title={t('Transaction history')} action={editor.add(defaults)}>

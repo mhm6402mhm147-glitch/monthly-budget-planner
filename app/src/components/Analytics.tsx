@@ -6,7 +6,7 @@ export function Analytics() {
   const { data } = usePlanner();
   const { t, money, date, month } = useUI();
   const result = analyze(data.transactions, data.month);
-  const expenses = result.categories.reduce((sum, [, amount]) => sum + amount, 0);
+  const largest = Math.max(0, ...result.categories.map(([, amount]) => Math.abs(amount)));
   const labels = ['Income', 'Expenses', 'Net'];
 
   const stats = (values: Totals) => (
@@ -48,7 +48,7 @@ export function Analytics() {
                 </div>
                 <b className="money">{money(amount)}</b>
               </div>
-              <Progress value={expenses ? Math.min(1, Math.abs(amount) / expenses) : 0} />
+              <Progress value={largest ? Math.min(1, Math.abs(amount) / largest) : 0} />
             </div>
           ))
         ) : (
@@ -57,6 +57,8 @@ export function Analytics() {
       </Panel>
       <Panel title={t('Month-over-month')}>
         {result.monthOverMonth ? stats(result.monthOverMonth) : <p className="sub">{t('No prior-month data.')}</p>}
+        {result.monthOverMonth && result.monthOverMonth[2] < 0 &&
+          <p className="sub">{t("This shortfall is this month's cash-flow gap, not your total debt balance.")}</p>}
       </Panel>
       <Panel title={t('Unusual expenses')}>
         {result.anomalies.length ? (

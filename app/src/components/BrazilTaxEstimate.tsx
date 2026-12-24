@@ -1,11 +1,6 @@
 import { useState } from 'react';
-import coverage from '../data/taxCoverage.json';
 import { useUI } from './ui';
-
-const snapshot = coverage.brazil2026;
-type Regime = keyof typeof snapshot.federal;
-type BrazilState = { name: string; abbreviation: string; icmsBps: number; note?: string };
-const states = snapshot.states as BrazilState[];
+import { brazilSnapshot as snapshot, brazilStates as states, estimateBrazilTax, type BrazilRegime as Regime, type BrazilState } from '../utils/brazilTax';
 
 function normalizeState(value: string): string {
   const key = value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
@@ -25,7 +20,6 @@ function numberInHundredths(value: string, max: number): number | undefined {
   const amount = Math.round(Number(value) * 100);
   if (Number.isSafeInteger(amount) && amount <= max) return amount;
 }
-const amountAt = (base: number, bps: number) => Number((BigInt(base) * BigInt(bps) + 5000n) / 10000n);
 
 export function BrazilTaxEstimate({ region }: { region: string }) {
   const { t, money } = useUI();
@@ -49,14 +43,14 @@ export function BrazilTaxEstimate({ region }: { region: string }) {
   const hasIpi = goods && !!(ipiBaseText.trim() || ipiRateText.trim());
   const ipiBase = hasIpi ? numberInHundredths(ipiBaseText, maxAmount) : 0;
   const ipiRate = hasIpi ? numberInHundredths(ipiRateText, 100000) : 0;
-  const local = price !== undefined && localRate !== undefined ? amountAt(price, localRate) : undefined;
-  const ipi = ipiBase === undefined || ipiRate === undefined ? undefined : amountAt(ipiBase, ipiRate);
-  const { pisBps, cofinsBps } = snapshot.federal[regime];
-  const federalBase = price === undefined || local === undefined || ipi === undefined ? undefined : price - local - ipi;
-  const pis = federalBase !== undefined && federalBase >= 0 ? amountAt(federalBase, pisBps) : 0;
-  const cofins = federalBase !== undefined && federalBase >= 0 ? amountAt(federalBase, cofinsBps) : 0;
-  const valid = price !== undefined && local !== undefined && ipi !== undefined && federalBase !== undefined
-    && federalBase >= 0 && pis + cofins <= federalBase;
+  const ipi = ipiBase === undefined || ipiRate === undefined ? undefined
+    : Number((BigInt(ipiBase) * BigInt(ipiRate) + 5000n) / 10000n);
+  const estimate = price !== undefined && localRate !== undefined && ipi !== undefined
+    ? estimateBrazilTax(price, localRate, regime, ipi) : undefined;
+  const local = estimate?.local;
+  const pis = estimate?.pis ?? 0;
+  const cofins = estimate?.cofins ?? 0;
+  const valid = estimate !== undefined;
 
   return <div>
     <p>{t('2026 estimate on a tax-inclusive purchase price. Enter the price paid or shown on the invoice.')}</p>
