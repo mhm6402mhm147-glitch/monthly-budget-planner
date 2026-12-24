@@ -1,6 +1,10 @@
 """Onboarding, preset ledgers, portable files and profile preferences."""
 import asyncio
 from datetime import date
+from decimal import Decimal, InvalidOperation
+from babel.numbers import parse_decimal, NumberFormatError
+from .ledger import convert_minor
+from .money import to_minor
 from pathlib import Path
 import sqlite3
 
@@ -10,6 +14,8 @@ from .pickers import LANGUAGE_OPTIONS, currency_options, search_picker
 from .profiles import COUNTRIES, DEFAULT_COLORS, KINDS, THEMES, export_csv, import_csv, is_color, sections
 from .taxes import fetch_tax
 from .region_tax import snapshot
+from .brazil_tax import BRAZIL_2026, brazil_estimate
+from unicodedata import normalize, combining
 
 
 class ProfileUI:
@@ -340,26 +346,174 @@ class ProfileUI:
 
         profile = self.profiles.active
         location = " · ".join(filter(None, [group, COUNTRIES.get(profile["country"], {}).get("name"), profile["region"]]))
+        key = (profile["country"], profile["region"])
+        rates, _ = self.tax.get(key, (self.profiles.registry.setting("tax_reference:" + ":".join(key)) or snapshot(*key), False))
+        if key[0] == "BR":
+            rates = snapshot(*key)
+        estimator = bool(rates and rates["rates"] and group != "Previous presets" and self.preset.startswith(("tax/", "regional/")))
         return [self.title(label, location),
+                *([self.panel("Estimate consumption tax", self.tax_estimate(rates["rates"], rates.get("requiresSelection", False)))] if estimator else []),
                 self.panel("Records", [self.note(self.t("Total") + " " + self.money(sum(row["amount"] for row in rows))),
                     *[self.row(row["name"], " · ".join(filter(None, [row["date"], self.t(row["status"]), row["notes"]])),
                                self.money(row["amount"]), self.actions("presets", row, edit)) for row in rows]],
                     self.add_button("Record", edit))]
 
+    def tax_estimate(self, rates, requires_selection=False):
+        profile = self.profiles.active
+        if profile["country"] == "BR":
+            return self.brazil_tax_estimate(profile["region"])
+        choices = [(str(index), f"{row['label']} · {row['rate']}%") for index, row in enumerate(rates)]
+        base = ft.TextField(label=self.t("Taxable amount"), keyboard_type=ft.KeyboardType.NUMBER)
+        result = ft.Text("")
+
+        def calculate(_=None):
+            try:
+                if not (base.value or "").strip() or not selected.value:
+                    result.value = ""
+                else:
+                    amount = to_minor(parse_decimal(base.value.strip(), locale=self.language))
+                    rate = Decimal(str(rates[int(selected.value)]["rate"])) / 100
+                    tax = convert_minor(amount, rate)
+                    result.value = (self.t("Estimated tax") + ": " + self.money(tax) + " · " +
+                                    self.t("Total including tax") + ": " + self.money(amount + tax))
+            except (NumberFormatError, InvalidOperation, ValueError, OverflowError):
+                result.value = self.t("Enter a valid amount.")
+            result.update()
+
+        selected = self.dropdown("State or territory" if requires_selection else "Applicable rate",
+                                 choices, None if requires_selection else "0", calculate)
+        base.on_change = calculate
+        return [base, selected, result]
+
+    def brazil_tax_estimate(self, region):
+        data = BRAZIL_2026
+        region = region.strip()
+        states = data["states"]
+        sao_paulo_state = next(row for row in states if row["abbreviation"] == "SP")
+
+        def state_key(value):
+            key = "".join(char for char in normalize("NFD", value.casefold()) if not combining(char))
+            return key[:-6] if key.endswith(" state") else key
+
+        def match_state(value):
+            key = state_key(value)
+            if not key:
+                return None
+            return next((row for row in states
+                         if state_key(row["name"]) == key or row["abbreviation"].casefold() == key), None)
+
+        def rate_text(row):
+            return format(Decimal(row["icmsBps"]) / 100, "f")
+
+        default_state = match_state(region) or sao_paulo_state
+
+        def selected_state():
+            return next((row for row in states if row["abbreviation"] == state_select.value), sao_paulo_state)
+
+        def select_state(value):
+            state_select.value = value
+            icms.value = rate_text(next((row for row in states if row["abbreviation"] == value), sao_paulo_state))
+            calculate()
+
+        def number_field(label, value=""):
+            return ft.TextField(label=self.t(label), value=value, keyboard_type=ft.KeyboardType.NUMBER,
+                                expand=True, on_change=calculate)
+
+        def hundredths(field, maximum):
+            value = parse_decimal(field.value.strip(), locale=self.language) * 100
+            if not value.is_finite() or not 0 <= value <= maximum or value != value.to_integral_value():
+                raise ValueError("Invalid amount")
+            return int(value)
+
+        def calculate(_=None):
+            goods = supply.value == "goods"
+            icms.visible = ipi_base.visible = ipi_rate.visible = goods
+            state_select.visible = goods
+            iss.visible = not goods
+            if goods:
+                current = selected_state()
+                if not region and current["abbreviation"] == "SP":
+                    note = "São Paulo is the example when no state is selected. Its general internal ICMS rate is 18%."
+                else:
+                    note = f"{current['name']} general internal ICMS rate is preset at {rate_text(current)}%."
+                state.value = self.t(note)
+                if current.get("note"):
+                    state.value += " " + self.t(current["note"])
+                state.value += " " + self.t("Enter IPI only if separately charged and already included in the purchase price.")
+            else:
+                state.value = self.t("Municipal ISS generally ranges from 2% to 5%. Enter the rate applicable to the service.")
+            result.value, breakdown.value = "", ""
+            try:
+                if price.value.strip():
+                    amount = hundredths(price, 100_000_000_000)
+                    rate = hundredths(icms if goods else iss, 10000 if goods else data["issBps"][1])
+                    ipi_applies = goods and (ipi_base.value.strip() or ipi_rate.value.strip())
+                    base = hundredths(ipi_base, 100_000_000_000) if ipi_applies else 0
+                    product_rate = hundredths(ipi_rate, 100000) if ipi_applies else 0
+                    tax = brazil_estimate(amount, rate, regime.value, base, product_rate)
+                    result.value = (self.t("Estimated tax") + ": " + self.money(tax["total"]) + " · " +
+                                    self.t("Total including tax") + ": " + self.money(amount))
+                    local_label = "ICMS" if goods else "ISS"
+                    breakdown.value = " · ".join(f"{label} {self.money(tax[item])}" for label, item in
+                                                 ((local_label, "local"), ("PIS", "pis"), ("COFINS", "cofins")))
+                    if ipi_applies:
+                        breakdown.value += " · IPI " + self.money(tax["ipi"])
+            except (NumberFormatError, InvalidOperation, ValueError, OverflowError):
+                result.value = self.t("Enter an applicable rate and valid amounts to see the estimate.")
+            form.update()
+
+        price = number_field("Purchase price including tax")
+        supply = self.dropdown("Supply type", [("goods", "Goods or ICMS-taxed supply"), ("services", "Municipal ISS service")], "goods", calculate)
+        state_select = self.dropdown("State", [(row["abbreviation"], f"{row['name']} · {rate_text(row)}%") for row in states],
+                                     default_state["abbreviation"], select_state)
+        icms = number_field("Applicable ICMS rate (%)", rate_text(default_state))
+        iss = number_field("Applicable municipal ISS rate (%)")
+        iss.visible = False
+        regime = self.dropdown("PIS/COFINS regime", [
+            ("noncumulative", self.t("Non-cumulative") + " · 1.65% / 7.60%"),
+            ("cumulative", self.t("Cumulative") + " · 0.65% / 3.00%"),
+            ("excluded", "Exclude from this estimate"),
+        ], "noncumulative", calculate)
+        ipi_base = number_field("IPI taxable base (optional)")
+        ipi_rate = number_field("IPI product rate from TIPI (%)")
+        if not region and default_state["abbreviation"] == "SP":
+            state_note = "São Paulo is the example when no state is selected. Its general internal ICMS rate is 18%."
+        else:
+            state_note = f"{default_state['name']} general internal ICMS rate is preset at {rate_text(default_state)}%."
+        state = self.note(self.t(state_note)
+                          + (" " + self.t(default_state["note"]) if default_state.get("note") else "")
+                          + " " + self.t("Enter IPI only if separately charged and already included in the purchase price."))
+        result, breakdown = ft.Text(), ft.Text()
+        form = ft.Column([price, supply, state_select, icms, iss, regime, ipi_base, ipi_rate, state, result, breakdown])
+        return [
+            self.note("2026 estimate on a tax-inclusive purchase price. Enter the price paid or shown on the invoice."),
+            form,
+            self.note("The model excludes ICMS or ISS and separately charged IPI from the PIS/COFINS base. Credits, exemptions, special regimes and local surcharges can change the result."),
+            self.note("2026 CBS (0.9%) and IBS (0.1%) are reform test rates and are excluded from the estimate."),
+            ft.ExpansionTile(title=ft.Text(self.t("Official sources") + " · " + data["checked"]),
+                             controls=[ft.TextButton(source["label"], url=source["url"]) for source in data["references"]]),
+        ]
+
     def tax_screen(self):
         p = self.profiles.active
         key = (p["country"], p["region"])
         country = COUNTRIES.get(p["country"], {})
-        saved, live = self.tax.get(key, (snapshot(*key), False))
+        saved, live = self.tax.get(key, (self.profiles.registry.setting("tax_reference:" + ":".join(key)) or snapshot(*key), False))
         status = ("Published IGST schedule · check amendments" if p["country"] == "IN" else "Live rates") if live else ("Showing cached rates" if saved.get("updated") else "Published reference · live check unavailable") if saved else (
             "Checking published rates…" if key in self.tax_pending else "Automatic rates unavailable for this jurisdiction.")
+        if key[0] == "BR":
+            saved, status = snapshot(*key), "2026 published tax snapshot"
         controls = [self.note(status)]
         if country:
             controls.append(ft.TextButton(country["authority"], url=country["url"]))
         if saved:
-            controls.extend(ft.Text(f"{rate['label']}: {rate['rate']}%") for rate in saved["rates"])
-            controls.append(ft.TextButton(self.t("Source"), url=saved["source"]))
-            controls.extend(ft.Text(str(label)) for label in (saved.get("effective"), saved.get("updated")) if label)
+            if saved["rates"]:
+                controls.extend(self.tax_estimate(saved["rates"], saved.get("requiresSelection", False)))
+            if key[0] != "BR" and not saved.get("requiresSelection"):
+                controls.extend(ft.Text(f"{rate['label']}: {rate['rate']}%") for rate in saved["rates"])
+            if key[0] != "BR":
+                controls.append(ft.TextButton(self.t("Source"), url=saved["source"]))
+                controls.extend(ft.Text(str(label)) for label in (saved.get("effective"), saved.get("updated")) if label)
         return [self.title("Tax references", " · ".join(filter(None, [country.get("name"), p["region"]]))),
                 self.panel("Tax references", controls),
-                self.note("Reference only. Check eligibility and effective dates with the relevant authority.")]
+                self.note("Consumption tax estimate. Check eligibility and effective dates with the relevant authority.")]

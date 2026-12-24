@@ -6,6 +6,7 @@ from pathlib import Path
 import json
 import re
 from urllib.parse import urljoin, urlsplit
+from unicodedata import normalize
 
 from pypdf import PdfReader
 import requests
@@ -27,6 +28,16 @@ def state_rates(code, name, rate):
     return [{"label": f"{name} · {scope} (local rates may apply)", "rate": rate}]
 
 
+def publication(country, region):
+    key = "".join(c for c in normalize("NFD", region.strip().casefold()) if not "\u0300" <= c <= "\u036f")
+    reference = COVERAGE["published"].get(country)
+    if country == "CA":
+        for code, (name, rate) in COVERAGE["canadaHst"].items():
+            if key in (code.casefold(), name.casefold()):
+                return {**reference, "rates": [{"label": name + " HST", "rate": rate}]}
+    return reference
+
+
 def snapshot(country, region):
     if country in ("PK", "IN"):
         value = COVERAGE["pakistan" if country == "PK" else "india"]
@@ -36,6 +47,13 @@ def snapshot(country, region):
         code, name, rate = state
         return {"source": CA if code == "CA" else COVERAGE["usSource"], "updated": None,
                 "effective": "Reference table checked 2026-11-28", "rates": state_rates(code, name, rate)}
+    if country == "US":
+        return {"source": COVERAGE["usSource"], "updated": None, "effective": "Reference table checked 2026-11-28",
+                "requiresSelection": True, "rates": [rate for code, (name, value) in COVERAGE["usStates"].items()
+                                                     for rate in state_rates(code, name, value)]}
+    reference = publication(country, region)
+    if reference:
+        return {"source": reference["source"], "effective": reference["effective"], "rates": reference["rates"], "updated": None}
     return None
 
 
@@ -45,13 +63,13 @@ def download(url):
     return result
 
 
-def pdf_text(url, count):
+def pdf_text(url, count, start=0):
     content = download(url).content
     if len(content) > 30 * 1024 * 1024:
         raise ValueError("Publication exceeds size limit")
     try:
         pdf = PdfReader(BytesIO(content), strict=False)
-        return " ".join(" ".join(page.extract_text() or "" for page in pdf.pages[:count]).split())
+        return " ".join(" ".join(page.extract_text() or "" for page in pdf.pages[start:count]).split())
     except Exception as exc:
         raise ValueError("Publication PDF could not be read") from exc
 
@@ -97,7 +115,30 @@ def fbr_source(publication):
     return publication["source"], publication["effective"]
 
 
+def has_regional_feed(country, region):
+    return (country in ("PK", "IN", "NG") or country == "US" and select_state(region) is not None
+            or bool((publication(country, region) or {}).get("pattern")))
+
+
 def fetch_region(country, region, table_parser):
+    reference = publication(country, region)
+    if reference and (reference.get("pattern") or country == "NG"):
+        if country == "NG":
+            text = pdf_text(reference["source"], 96, 69)
+            pattern = r"VAT shall be charged on the value of all taxable supplies at the rate of\s*(\d+(?:[.,]\d+)?)\s*%"
+        else:
+            parser = table_parser()
+            parser.feed(download(reference["source"]).text)
+            text = " ".join(" ".join(parser.text).split())
+            pattern = reference["pattern"]
+        match = re.search(pattern, text, re.IGNORECASE)
+        if not match:
+            raise ValueError("Standard rate could not be verified")
+        raw = match[1]
+        chinese = {"十二": 12, "十三": 13, "十四": 14, "十五": 15, "十六": 16}
+        rate = chinese[raw] if raw in chinese else float(raw.replace(",", "."))
+        return {"source": reference["source"], "rates": [{"label": reference["rates"][0]["label"], "rate": rate}]}
+
     published = snapshot(country, region)
     if country == "PK":
         source, effective = fbr_source(published)
@@ -114,7 +155,7 @@ def fetch_region(country, region, table_parser):
             raise ValueError("CBIC schedules were not recognized")
         return {**published, "rates": [{"label": "IGST goods · Schedule " + name.upper(), "rate": float(rate)}
                                       for rate, name in matches]}
-    if country == "US" and published:
+    if country == "US" and select_state(region):
         code, name, _ = select_state(region)
         parser = table_parser()
         parser.feed(download(published["source"]).text)

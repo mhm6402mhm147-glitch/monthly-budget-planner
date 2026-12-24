@@ -1,7 +1,924 @@
 {
- "pakistan": {"index":"https://www.fbr.gov.pk/Categ/Sales-Tax-Act-1990/301/1000","source":"https://download1.fbr.gov.pk/Docs/20267171373418951SalesTaxAct1990updatedupto30.06.2026.pdf","effective":"Consolidated through 2026-06-30","rates":[{"label":"FBR federal standard sales tax · section 3(1)","rate":18}]},
- "india": {"source":"https://courier.cbic.gov.in/advisory/2025/NOTIFICATION%20NO.%209_2025-INTEGRATED%20TAX%20%28RATE%29%20-1759486719.pdf","effective":"Notification 9/2025-Integrated Tax (Rate), as published","rates":[{"label":"IGST goods · Schedule I","rate":5},{"label":"IGST goods · Schedule II","rate":18},{"label":"IGST goods · Schedule III","rate":40},{"label":"IGST goods · Schedule IV","rate":3},{"label":"IGST goods · Schedule V","rate":0.25},{"label":"IGST goods · Schedule VI","rate":1.5},{"label":"IGST goods · Schedule VII","rate":28}]},
- "usSource":"https://www.salestaxinstitute.com/resources/rates",
- "usStates":{
- "AL":["Alabama",4],"AK":["Alaska",0],"AZ":["Arizona",5.6],"AR":["Arkansas",6.5],"CA":["California",7.25],"CO":["Colorado",2.9],"CT":["Connecticut",6.35],"DE":["Delaware",0],"DC":["District of Columbia",6],"FL":["Florida",6],"GA":["Georgia",4],"HI":["Hawaii",4],"ID":["Idaho",6],"IL":["Illinois",6.25],"IN":["Indiana",7],"IA":["Iowa",6],"KS":["Kansas",6.5],"KY":["Kentucky",6],"LA":["Louisiana",5],"ME":["Maine",5.5],"MD":["Maryland",6],"MA":["Massachusetts",6.25],"MI":["Michigan",6],"MN":["Minnesota",6.875],"MS":["Mississippi",7],"MO":["Missouri",4.225],"MT":["Montana",0],"NE":["Nebraska",5.5],"NV":["Nevada",6.85],"NH":["New Hampshire",0],"NJ":["New Jersey",6.625],"NM":["New Mexico",4.875],"NY":["New York",4],"NC":["North Carolina",4.75],"ND":["North Dakota",5],"OH":["Ohio",5.75],"OK":["Oklahoma",4.5],"OR":["Oregon",0],"PA":["Pennsylvania",6],"RI":["Rhode Island",7],"SC":["South Carolina",6],"SD":["South Dakota",4.2],"TN":["Tennessee",7],"TX":["Texas",6.25],"UT":["Utah",4.85],"VT":["Vermont",6],"VA":["Virginia",4.3],"WA":["Washington",6.5],"WV":["West Virginia",6],"WI":["Wisconsin",5],"WY":["Wyoming",4]}
+  "pakistan": {
+    "index": "https://www.fbr.gov.pk/Categ/Sales-Tax-Act-1990/301/1000",
+    "source": "https://download1.fbr.gov.pk/Docs/20267171373418951SalesTaxAct1990updatedupto30.06.2026.pdf",
+    "effective": "Consolidated through 2026-06-30",
+    "rates": [
+      {
+        "label": "FBR federal standard sales tax · section 3(1)",
+        "rate": 18
+      }
+    ]
+  },
+  "india": {
+    "source": "https://courier.cbic.gov.in/advisory/2025/NOTIFICATION%20NO.%209_2025-INTEGRATED%20TAX%20%28RATE%29%20-1759486719.pdf",
+    "effective": "Notification 9/2025-Integrated Tax (Rate), as published",
+    "rates": [
+      {
+        "label": "IGST goods · Schedule I",
+        "rate": 5
+      },
+      {
+        "label": "IGST goods · Schedule II",
+        "rate": 18
+      },
+      {
+        "label": "IGST goods · Schedule III",
+        "rate": 40
+      },
+      {
+        "label": "IGST goods · Schedule IV",
+        "rate": 3
+      },
+      {
+        "label": "IGST goods · Schedule V",
+        "rate": 0.25
+      },
+      {
+        "label": "IGST goods · Schedule VI",
+        "rate": 1.5
+      },
+      {
+        "label": "IGST goods · Schedule VII",
+        "rate": 28
+      }
+    ]
+  },
+  "usSource": "https://www.salestaxinstitute.com/resources/rates",
+  "usStates": {
+    "AL": [
+      "Alabama",
+      4
+    ],
+    "AK": [
+      "Alaska",
+      0
+    ],
+    "AZ": [
+      "Arizona",
+      5.6
+    ],
+    "AR": [
+      "Arkansas",
+      6.5
+    ],
+    "CA": [
+      "California",
+      7.25
+    ],
+    "CO": [
+      "Colorado",
+      2.9
+    ],
+    "CT": [
+      "Connecticut",
+      6.35
+    ],
+    "DE": [
+      "Delaware",
+      0
+    ],
+    "DC": [
+      "District of Columbia",
+      6
+    ],
+    "FL": [
+      "Florida",
+      6
+    ],
+    "GA": [
+      "Georgia",
+      4
+    ],
+    "HI": [
+      "Hawaii",
+      4
+    ],
+    "ID": [
+      "Idaho",
+      6
+    ],
+    "IL": [
+      "Illinois",
+      6.25
+    ],
+    "IN": [
+      "Indiana",
+      7
+    ],
+    "IA": [
+      "Iowa",
+      6
+    ],
+    "KS": [
+      "Kansas",
+      6.5
+    ],
+    "KY": [
+      "Kentucky",
+      6
+    ],
+    "LA": [
+      "Louisiana",
+      5
+    ],
+    "ME": [
+      "Maine",
+      5.5
+    ],
+    "MD": [
+      "Maryland",
+      6
+    ],
+    "MA": [
+      "Massachusetts",
+      6.25
+    ],
+    "MI": [
+      "Michigan",
+      6
+    ],
+    "MN": [
+      "Minnesota",
+      6.875
+    ],
+    "MS": [
+      "Mississippi",
+      7
+    ],
+    "MO": [
+      "Missouri",
+      4.225
+    ],
+    "MT": [
+      "Montana",
+      0
+    ],
+    "NE": [
+      "Nebraska",
+      5.5
+    ],
+    "NV": [
+      "Nevada",
+      6.85
+    ],
+    "NH": [
+      "New Hampshire",
+      0
+    ],
+    "NJ": [
+      "New Jersey",
+      6.625
+    ],
+    "NM": [
+      "New Mexico",
+      4.875
+    ],
+    "NY": [
+      "New York",
+      4
+    ],
+    "NC": [
+      "North Carolina",
+      4.75
+    ],
+    "ND": [
+      "North Dakota",
+      5
+    ],
+    "OH": [
+      "Ohio",
+      5.75
+    ],
+    "OK": [
+      "Oklahoma",
+      4.5
+    ],
+    "OR": [
+      "Oregon",
+      0
+    ],
+    "PA": [
+      "Pennsylvania",
+      6
+    ],
+    "RI": [
+      "Rhode Island",
+      7
+    ],
+    "SC": [
+      "South Carolina",
+      6
+    ],
+    "SD": [
+      "South Dakota",
+      4.2
+    ],
+    "TN": [
+      "Tennessee",
+      7
+    ],
+    "TX": [
+      "Texas",
+      6.25
+    ],
+    "UT": [
+      "Utah",
+      4.85
+    ],
+    "VT": [
+      "Vermont",
+      6
+    ],
+    "VA": [
+      "Virginia",
+      4.3
+    ],
+    "WA": [
+      "Washington",
+      6.5
+    ],
+    "WV": [
+      "West Virginia",
+      6
+    ],
+    "WI": [
+      "Wisconsin",
+      5
+    ],
+    "WY": [
+      "Wyoming",
+      4
+    ]
+  },
+  "published": {
+    "CH": {
+      "source": "https://www.estv.admin.ch/en/vat-rates-switzerland",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Swiss VAT · standard",
+          "rate": 8.1
+        },
+        {
+          "label": "Swiss VAT · reduced",
+          "rate": 2.6
+        },
+        {
+          "label": "Swiss VAT · accommodation",
+          "rate": 3.8
+        }
+      ],
+      "pattern": "(?:The normal rate is|Normal rate:)\\s*(\\d+(?:[.,]\\d+)?)\\s*%"
+    },
+    "NO": {
+      "source": "https://www.skatteetaten.no/en/Rates/Value-added-tax/",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Norwegian VAT · standard",
+          "rate": 25
+        },
+        {
+          "label": "Norwegian VAT · foodstuffs",
+          "rate": 15
+        },
+        {
+          "label": "Norwegian VAT · passenger transport and accommodation",
+          "rate": 12
+        }
+      ],
+      "pattern": "Normal rate\\s*(\\d+(?:[.,]\\d+)?)\\s*%"
+    },
+    "NZ": {
+      "source": "https://www.ird.govt.nz/charging-gst",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "New Zealand GST · standard",
+          "rate": 15
+        }
+      ],
+      "pattern": "charge GST at\\s+(\\d+(?:[.,]\\d+)?)\\s*%"
+    },
+    "AE": {
+      "source": "https://tax.gov.ae/en/faq.aspx?keyword=What+is+the+standard+rate+of+VAT+in+the+UAE%3F",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "UAE VAT · standard",
+          "rate": 5
+        }
+      ],
+      "pattern": "the standard rate of VAT in the UAE is\\s+(\\d+(?:[.,]\\d+)?)\\s*%"
+    },
+    "SA": {
+      "source": "https://zatca.gov.sa/en/HelpCenter/FAQs/Pages/FAQArchiveEservices.aspx?page=Tax-FAQs-9",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Saudi VAT · standard",
+          "rate": 15
+        }
+      ],
+      "pattern": "the standard VAT rate is\\s+(\\d+(?:[.,]\\d+)?)\\s*%"
+    },
+    "CN": {
+      "source": "https://yn.mof.gov.cn/caizhengjiancha/202504/t20250415_3962046.htm",
+      "effective": "Published rates checked 2026-12-02 · VAT law effective 2026-01-01",
+      "rates": [
+        {
+          "label": "China VAT · most goods and imports (Article 10)",
+          "rate": 13
+        },
+        {
+          "label": "China VAT · specified supplies (Article 10)",
+          "rate": 9
+        },
+        {
+          "label": "China VAT · other services and intangibles (Article 10)",
+          "rate": 6
+        }
+      ],
+      "pattern": "除本条第二项、第四项、第五项规定外，税率为百分之\\s*(十三|十四|十二|十五|十六|\\d+(?:[.,]\\d+)?)"
+    },
+    "JP": {
+      "source": "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6303.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Japanese consumption tax · standard (national + local)",
+          "rate": 10
+        },
+        {
+          "label": "Japanese consumption tax · reduced (national + local)",
+          "rate": 8
+        }
+      ],
+      "pattern": "標準税率\\s*(\\d+(?:[.,]\\d+)?)\\s*パーセント"
+    },
+    "KR": {
+      "source": "https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7696&mi=2227",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "South Korean VAT · general taxpayer",
+          "rate": 10
+        }
+      ],
+      "pattern": "모든\\s*업종\\s*(\\d+(?:[.,]\\d+)?)\\s*%"
+    },
+    "SG": {
+      "source": "https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/current-gst-rates",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Singapore GST · standard",
+          "rate": 9
+        }
+      ],
+      "pattern": "The current GST rate in Singapore is\\s+(\\d+(?:[.,]\\d+)?)\\s*%"
+    },
+    "BR": {
+      "source": "https://legislacao.fazenda.sp.gov.br/Paginas/art052.aspx",
+      "effective": "2026 consumption taxes · published references checked 2026-12-07",
+      "rates": [
+        {
+          "label": "São Paulo ICMS · general internal rate (Article 52)",
+          "rate": 18
+        }
+      ]
+    },
+    "MX": {
+      "source": "https://wwwmat.sat.gob.mx/articulo/19848/articulo-1",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Mexican IVA · general rate (Article 1)",
+          "rate": 16
+        }
+      ],
+      "pattern": "la tasa del\\s+(\\d+(?:[.,]\\d+)?)\\s*%"
+    },
+    "ZA": {
+      "source": "https://www.sars.gov.za/tax-rates/other-taxes/",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "South African VAT · standard",
+          "rate": 15
+        }
+      ],
+      "pattern": "VAT is levied at the standard rate of\\s+(\\d+(?:[.,]\\d+)?)\\s*%"
+    },
+    "NG": {
+      "source": "https://ngsirs.gov.ng/static/tax-laws/NIGERIA_TAX_ACT_2025.pdf#page=87",
+      "effective": "Published rates checked 2026-12-02 · Nigeria Tax Act effective 2026-01-01",
+      "rates": [
+        {
+          "label": "Nigerian VAT · standard (Nigeria Tax Act, section 148)",
+          "rate": 7.5
+        }
+      ]
+    },
+    "KE": {
+      "source": "https://www.kra.go.ke/individual/filing-paying/types-of-taxes/value-added-tax",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Kenyan VAT · general rate",
+          "rate": 16
+        }
+      ],
+      "pattern": "(\\d+(?:[.,]\\d+)?)\\s*%\\s*\\(General rate\\)"
+    },
+    "BD": {
+      "source": "https://nbr.gov.bd/faq/vat-faq/eng",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Bangladesh VAT · standard",
+          "rate": 15
+        }
+      ],
+      "pattern": "The standard rate of VAT in Bangladesh is\\s+(\\d+(?:[.,]\\d+)?)\\s*%"
+    },
+    "TR": {
+      "source": "https://gib.gov.tr/mevzuat/kanun/435/ozelge/27300",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Türkiye KDV · general rate",
+          "rate": 20
+        }
+      ],
+      "pattern": "bu listelerde yer almayan vergiye tabi işlemlerin KDV oranı ise\\s*[\"“]?\\s*%\\s*(\\d+(?:[.,]\\d+)?)"
+    },
+    "GB": {
+      "source": "https://www.gov.uk/vat-rates",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "UK VAT · standard rate",
+          "rate": 20
+        },
+        {
+          "label": "UK VAT · reduced rate",
+          "rate": 5
+        },
+        {
+          "label": "UK VAT · zero rate",
+          "rate": 0
+        }
+      ]
+    },
+    "AU": {
+      "source": "https://business.gov.au/registrations/register-for-taxes/register-for-goods-and-services-tax-gst",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Australian GST",
+          "rate": 10
+        }
+      ]
+    },
+    "CA": {
+      "source": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-place-supply.html",
+      "effective": "Published rates checked 2026-12-02 · Select the supply province for HST. Provincial taxes can apply separately.",
+      "rates": [
+        {
+          "label": "Canadian federal GST (non-HST example, excludes provincial tax)",
+          "rate": 5
+        }
+      ]
+    },
+    "AT": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Austria · standard VAT",
+          "rate": 20
+        }
+      ]
+    },
+    "BE": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Belgium · standard VAT",
+          "rate": 21
+        }
+      ]
+    },
+    "CZ": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Czechia · standard VAT",
+          "rate": 21
+        }
+      ]
+    },
+    "DE": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Germany · standard VAT",
+          "rate": 19
+        }
+      ]
+    },
+    "DK": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Denmark · standard VAT",
+          "rate": 25
+        }
+      ]
+    },
+    "GR": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Greece · standard VAT",
+          "rate": 24
+        }
+      ]
+    },
+    "ES": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Spain · standard VAT",
+          "rate": 21
+        }
+      ]
+    },
+    "FI": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Finland · standard VAT",
+          "rate": 25.5
+        }
+      ]
+    },
+    "FR": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "France · standard VAT",
+          "rate": 20
+        }
+      ]
+    },
+    "HR": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Croatia · standard VAT",
+          "rate": 25
+        }
+      ]
+    },
+    "HU": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Hungary · standard VAT",
+          "rate": 27
+        }
+      ]
+    },
+    "IE": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Ireland · standard VAT",
+          "rate": 23
+        }
+      ]
+    },
+    "IT": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Italy · standard VAT",
+          "rate": 22
+        }
+      ]
+    },
+    "NL": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Netherlands · standard VAT",
+          "rate": 21
+        }
+      ]
+    },
+    "PL": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Poland · standard VAT",
+          "rate": 23
+        }
+      ]
+    },
+    "PT": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Portugal · standard VAT",
+          "rate": 23
+        }
+      ]
+    },
+    "RO": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Romania · standard VAT",
+          "rate": 21
+        }
+      ]
+    },
+    "SE": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Sweden · standard VAT",
+          "rate": 25
+        }
+      ]
+    },
+    "SK": {
+      "source": "https://europa.eu/youreurope/business/finance-and-tax/vat/vat-rules-rates/index_en.htm",
+      "effective": "Published rates checked 2026-12-02",
+      "rates": [
+        {
+          "label": "Slovakia · standard VAT",
+          "rate": 23
+        }
+      ]
+    }
+  },
+  "canadaHst": {
+    "ON": [
+      "Ontario",
+      13
+    ],
+    "NS": [
+      "Nova Scotia",
+      14
+    ],
+    "NB": [
+      "New Brunswick",
+      15
+    ],
+    "NL": [
+      "Newfoundland and Labrador",
+      15
+    ],
+    "PE": [
+      "Prince Edward Island",
+      15
+    ]
+  },
+  "brazil2026": {
+    "checked": "2026-12-07",
+    "referenceState": "São Paulo",
+    "aliases": [
+      "sp",
+      "sao paulo",
+      "sao paulo state"
+    ],
+    "icmsBps": 1800,
+    "issBps": [
+      200,
+      500
+    ],
+    "federal": {
+      "noncumulative": {
+        "pisBps": 165,
+        "cofinsBps": 760
+      },
+      "cumulative": {
+        "pisBps": 65,
+        "cofinsBps": 300
+      },
+      "excluded": {
+        "pisBps": 0,
+        "cofinsBps": 0
+      }
+    },
+    "references": [
+      {
+        "label": "São Paulo ICMS rate · Article 52",
+        "url": "https://legislacao.fazenda.sp.gov.br/Paginas/art052.aspx"
+      },
+      {
+        "label": "São Paulo ICMS taxable base · Articles 37 and 49",
+        "url": "https://legislacao.fazenda.sp.gov.br/Paginas/textoricms.aspx"
+      },
+      {
+        "label": "Municipal ISS · Complementary Law 116, Articles 7, 8 and 8-A",
+        "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp116.htm"
+      },
+      {
+        "label": "PIS · Law 10,637, Article 2",
+        "url": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10637.htm"
+      },
+      {
+        "label": "COFINS · Law 10,833, Article 2",
+        "url": "https://www.planalto.gov.br/ccivil_03/leis/2003/l10.833compilado.htm"
+      },
+      {
+        "label": "Cumulative PIS · MP 2,158-35, Article 1",
+        "url": "https://www.planalto.gov.br/ccivil_03/mpv/2158-35.htm"
+      },
+      {
+        "label": "Cumulative COFINS · Law 9,718, Article 8",
+        "url": "https://www.planalto.gov.br/ccivil_03/leis/l9718compilada.htm"
+      },
+      {
+        "label": "Federal contribution base · RFB Instruction 2,121, Article 26",
+        "url": "https://bibliotecadigital.economia.gov.br/bitstream/123456789/530249/2/INSTRU%C3%87%C3%83O%20NORMATIVA%20RFB%20N%C2%BA%202.121%2C%20DE%2015%20DE%20DEZEMBRO%20DE%202022%20-%20INSTRU%C3%87%C3%83O%20NORMATIVA%20RFB%20N%C2%BA%202.121%2C%20DE%2015%20DE%20DEZEMBRO%20DE%202022%20-%20DOU%20-%20Imprensa%20Nacional.pdf#page=12"
+      },
+      {
+        "label": "ISS and the federal contribution base · STF Theme 118",
+        "url": "https://portal.stf.jus.br/jurisprudenciaRepercussao/verAndamentoProcesso.asp?incidente=2637509&numeroTema=118"
+      },
+      {
+        "label": "IPI product rates · Receita Federal TIPI",
+        "url": "https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/legislacao/tipi-tabela-de-incidencia-do-imposto-sobre-produtos-industrializados"
+      },
+      {
+        "label": "2026 transition · Receita Federal",
+        "url": "https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/reforma-tributaria-do-consumo/entenda/entenda-a-reforma-tributaria-do-consumo"
+      },
+      {
+        "label": "ICMS rates by state · Tabela ICMS 2026",
+        "url": "https://www.barbieriadvogados.com/tabela-icms-2026/"
+      }
+    ],
+    "states": [
+      {
+        "name": "Acre",
+        "abbreviation": "AC",
+        "icmsBps": 1900
+      },
+      {
+        "name": "Alagoas",
+        "abbreviation": "AL",
+        "icmsBps": 2050
+      },
+      {
+        "name": "Amapá",
+        "abbreviation": "AP",
+        "icmsBps": 1800
+      },
+      {
+        "name": "Amazonas",
+        "abbreviation": "AM",
+        "icmsBps": 2000
+      },
+      {
+        "name": "Bahia",
+        "abbreviation": "BA",
+        "icmsBps": 2050
+      },
+      {
+        "name": "Ceará",
+        "abbreviation": "CE",
+        "icmsBps": 2000
+      },
+      {
+        "name": "Distrito Federal",
+        "abbreviation": "DF",
+        "icmsBps": 2000
+      },
+      {
+        "name": "Espírito Santo",
+        "abbreviation": "ES",
+        "icmsBps": 1700
+      },
+      {
+        "name": "Goiás",
+        "abbreviation": "GO",
+        "icmsBps": 1900
+      },
+      {
+        "name": "Maranhão",
+        "abbreviation": "MA",
+        "icmsBps": 2300
+      },
+      {
+        "name": "Mato Grosso",
+        "abbreviation": "MT",
+        "icmsBps": 1700
+      },
+      {
+        "name": "Mato Grosso do Sul",
+        "abbreviation": "MS",
+        "icmsBps": 1700
+      },
+      {
+        "name": "Minas Gerais",
+        "abbreviation": "MG",
+        "icmsBps": 1800
+      },
+      {
+        "name": "Pará",
+        "abbreviation": "PA",
+        "icmsBps": 1900
+      },
+      {
+        "name": "Paraíba",
+        "abbreviation": "PB",
+        "icmsBps": 2000
+      },
+      {
+        "name": "Paraná",
+        "abbreviation": "PR",
+        "icmsBps": 1950
+      },
+      {
+        "name": "Pernambuco",
+        "abbreviation": "PE",
+        "icmsBps": 2050
+      },
+      {
+        "name": "Piauí",
+        "abbreviation": "PI",
+        "icmsBps": 2250
+      },
+      {
+        "name": "Rio de Janeiro",
+        "abbreviation": "RJ",
+        "icmsBps": 2000,
+        "note": "General rate; a +2pt FECP poverty-fund addition applies on most goods (effective 22%), excluded from this estimate."
+      },
+      {
+        "name": "Rio Grande do Norte",
+        "abbreviation": "RN",
+        "icmsBps": 2000
+      },
+      {
+        "name": "Rio Grande do Sul",
+        "abbreviation": "RS",
+        "icmsBps": 1700
+      },
+      {
+        "name": "Rondônia",
+        "abbreviation": "RO",
+        "icmsBps": 1950
+      },
+      {
+        "name": "Roraima",
+        "abbreviation": "RR",
+        "icmsBps": 2000
+      },
+      {
+        "name": "Santa Catarina",
+        "abbreviation": "SC",
+        "icmsBps": 1700
+      },
+      {
+        "name": "São Paulo",
+        "abbreviation": "SP",
+        "icmsBps": 1800
+      },
+      {
+        "name": "Sergipe",
+        "abbreviation": "SE",
+        "icmsBps": 1900
+      },
+      {
+        "name": "Tocantins",
+        "abbreviation": "TO",
+        "icmsBps": 2000
+      }
+    ]
+  }
 }

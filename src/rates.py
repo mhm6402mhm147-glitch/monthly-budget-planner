@@ -55,6 +55,15 @@ class Rates:
             "retry": max(0, state.get("attempt", 0) + HOUR - time()),
         }
 
+    def conversion_quote(self, old, new):
+        quotes = self.state().get("quotes", {})
+        old_rate = 1 if old == "USD" else quotes.get(old, {}).get("rate")
+        new_rate = 1 if new == "USD" else quotes.get(new, {}).get("rate")
+        if old_rate and new_rate:
+            times = [quotes[code]["updated"] for code in (old, new) if code != "USD"]
+            return new_rate / old_rate, datetime.fromtimestamp(min(times))
+        return None
+
     def refresh(self, force=False):
         now = time()
         with self.database.connect() as db:

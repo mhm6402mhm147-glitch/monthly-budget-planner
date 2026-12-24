@@ -8,7 +8,7 @@ import re
 
 import requests
 from .profiles import COUNTRIES
-from .region_tax import snapshot, fetch_region
+from .region_tax import snapshot, fetch_region, has_regional_feed
 
 
 class VatTable(HTMLParser):
@@ -18,19 +18,26 @@ class VatTable(HTMLParser):
         self.rows = []
         self.cell = None
         self.text = []
+        self.skipped = False
 
     def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self.skipped = True
         if tag == "tr":
             self.cells = []
         if tag in ("td", "th"):
             self.cell = []
 
     def handle_data(self, data):
+        if self.skipped:
+            return
         self.text.append(data)
         if self.cell is not None:
             self.cell.append(data)
 
     def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self.skipped = False
         if tag in ("td", "th") and self.cell is not None:
             self.cells.append("".join(self.cell).strip())
             self.cell = None
@@ -40,13 +47,16 @@ class VatTable(HTMLParser):
 
 def fetch_tax(registry, country, region):
     key = "tax_reference:" + country + ":" + region
+    reference = snapshot(country, region)
+    if reference and (country == "BR" or reference.get("requiresSelection")):
+        return reference, False
     try:
         provider = os.environ.get("BUDGET_TAX_FEED_URL")
         if provider:
             response = requests.get(provider, params={"country": country, "region": region}, timeout=(4, 6))
             response.raise_for_status()
             value = response.json()
-        elif snapshot(country, region):
+        elif has_regional_feed(country, region):
             value = fetch_region(country, region, VatTable)
         elif country == "GB":
             source = COUNTRIES[country]

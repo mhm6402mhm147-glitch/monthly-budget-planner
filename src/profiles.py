@@ -24,6 +24,10 @@ THEMES = {
     "Rose & Blush": ("#69354D", "#F1BFCA", "#FBF3F5"),
     "Sunset": ("#764031", "#FFD17B", "#FFF6ED"),
     "System": ("#0F4C5C", "#E9C46A", "#F4F7F6"),
+    "Midnight Indigo": ("#26326b", "#a7baff", "#14182b"),
+    "Lavender Mist": ("#53538d", "#e1c9f7", "#f8f4fc"),
+    "Electric Citrus": ("#314924", "#dcf572", "#f7faee"),
+    "Slate Minimal": ("#344054", "#c8d0db", "#f7f8fa"),
 }
 FORMAT = "budget-flet-profiles-v2"
 
@@ -56,6 +60,12 @@ class Profiles:
             state = {"active": "original", "onboarded": not db.fresh, "profiles": [first]}
             db.set_setting("profile_registry", state)
         self.state = state
+        retired_colors = [profile["colors"]["sections"] for profile in state["profiles"]
+                          if "food" in profile["colors"]["sections"]]
+        if retired_colors:
+            for sections in retired_colors:
+                sections.pop("food")
+            self.save()
 
     def save(self):
         self.registry.set_setting("profile_registry", self.state)
@@ -111,6 +121,7 @@ class Profiles:
             if not all(is_color(colors[k]) for k in ("primary", "accent", "background")) or not all(
                     is_color(color) for color in colors["sections"].values()):
                 raise ValueError("Invalid profile colors")
+            colors["sections"].pop("food", None)
             copies.append(({**profile, "id": uuid4().hex}, data))
         written = []
         try:
@@ -156,8 +167,6 @@ def import_csv(db, text, currency):
                 date.fromisoformat(record["date"]).isoformat() != record["date"]):
             raise ValueError(f"Invalid transaction or different currency on CSV row {reader.line_num}.")
         minor = to_minor(amount)
-        if not minor:
-            raise ValueError("Transaction amount must be positive")
         rows.append((record["date"], minor, record["category"], record.get("payment_method") or "Other",
                      record["type"], record["name"]))
     db.append_transactions(rows)

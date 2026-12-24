@@ -19,6 +19,8 @@ from .profiles import Profiles
 from .profile_ui import ProfileUI
 from .i18n import LANGUAGES, RTL, translate
 from .rates import CURRENCIES, Rates
+from .ledger import monthly_target
+from math import cos, sin, tau
 from .transaction_category import choices as transaction_categories, add_custom
 from .money import to_minor, to_units
 
@@ -45,7 +47,6 @@ SECONDARY = (
     ("debts", "Debt Payoff", ft.Icons.TRENDING_DOWN),
     ("goals", "Savings Goals", ft.Icons.SAVINGS_OUTLINED),
     ("accounts", "Net Worth", ft.Icons.ACCOUNT_BALANCE_OUTLINED),
-    ("food", "Meal & Grocery", ft.Icons.SHOPPING_BASKET_OUTLINED),
     ("analytics", "Analytics", ft.Icons.INSIGHTS),
 )
 METHODS = ("Bank transfer", "Card", "Cash", "Other")
@@ -57,7 +58,7 @@ MONEY_FIELDS = {
     "savings",
     "other",
 }
-NUMBER_FIELDS = {"day", "qty"}
+NUMBER_FIELDS = {"day"}
 
 
 def main(page: ft.Page):
@@ -112,6 +113,7 @@ class Planner(ProfileUI):
         self.page.theme_mode = ft.ThemeMode.LIGHT
         self.page.on_platform_brightness_change = lambda _: self.render()
         self.page.fonts = {"Planner Sans": "fonts/NotoSans-Regular.ttf", "Planner RTL": "fonts/NotoSansArabic-Regular.ttf", "Planner Hindi": "fonts/NotoSansDevanagari-Regular.ttf"}
+        self.page.fonts = {**self.page.fonts, "Jameel Noori Nastaliq": "fonts/JameelNooriNastaliq.ttf"}
         self.page.theme = ft.Theme(color_scheme_seed=TEAL, font_family="Planner Sans")
         self.picker = ft.FilePicker()
         self.page.services.append(self.picker)
@@ -157,14 +159,14 @@ class Planner(ProfileUI):
         self.primary = colors["sections"].get(color_key, colors["primary"])
         self.accent = colors["accent"]
         scheme = colors.get("scheme")
-        dark = scheme == "Dark" or (scheme == "System" and getattr(p, "platform_brightness", None) == ft.Brightness.DARK)
+        dark = scheme in ("Dark", "Midnight Indigo") or (scheme == "System" and getattr(p, "platform_brightness", None) == ft.Brightness.DARK)
         p.theme_mode = ft.ThemeMode.SYSTEM if scheme == "System" else ft.ThemeMode.DARK if dark else ft.ThemeMode.LIGHT
         self.surface = "#202d40" if dark else "white"
         self.surface_accent = "#283b50" if dark else "#FFF4D7"
         self.ink = "#E6F0F7" if dark else INK
         self.muted = "#C3D0DC" if dark else MUTED
         p.bgcolor = "#111927" if dark and scheme == "System" else colors["background"]
-        p.theme = ft.Theme(color_scheme_seed=self.primary, font_family="Planner RTL" if self.rtl else "Planner Hindi" if self.language == "hi" else "Planner Sans")
+        p.theme = ft.Theme(color_scheme_seed=self.primary, font_family="Jameel Noori Nastaliq" if self.language == "ur" else "Planner RTL" if self.rtl else "Planner Hindi" if self.language == "hi" else "Planner Sans")
         if not self.profiles.state["onboarded"]:
             p.appbar = None
             p.controls = [ft.SafeArea(ft.ListView(self.onboarding(), expand=True, spacing=14, padding=16), expand=True)]
@@ -215,7 +217,6 @@ class Planner(ProfileUI):
             "debts": lambda: self.targets("debts"),
             "goals": lambda: self.targets("goals"),
             "accounts": self.accounts,
-            "food": self.food,
             "analytics": self.analytics,
             "settings": self.settings,
             "presets": self.preset_screen,
@@ -496,8 +497,8 @@ class Planner(ProfileUI):
 
     def confirm(self, message, callback, detail=None, action_label=None):
         def action(_):
-            callback()
             self.page.pop_dialog()
+            callback()
             self.render()
 
         self.page.show_dialog(
@@ -664,7 +665,7 @@ class Planner(ProfileUI):
             try:
                 for key, control in inputs.items():
                     raw = (control.value or "").strip()
-                    if key not in ("category", "notes") and not raw:
+                    if key not in ("category", "notes", "deadline") and not raw:
                         raise ValueError
                     if table == "transactions" and key == "category":
                         if raw == "add-category":
@@ -680,6 +681,10 @@ class Planner(ProfileUI):
                         )
                     elif key in NUMBER_FIELDS:
                         data[key] = int(raw)
+                    elif key == "deadline":
+                        if raw and date.fromisoformat(raw + "-01").isoformat()[:7] != raw:
+                            raise ValueError
+                        data[key] = raw
                     elif key == "date":
                         parsed = date.fromisoformat(raw)
                         if not 1000 <= parsed.year <= 9998:
@@ -697,7 +702,7 @@ class Planner(ProfileUI):
                     error.value = self.t("Allocations exceed take-home pay.")
                     self.page.update()
                     return
-                self.db.save(table, data, existing.get("id"))
+                self.db.save(table, data, existing.get("id"), month=self.month)
             except (ValueError, InvalidOperation, ArithmeticError):
                 error.value = self.t("Invalid date or amount.")
                 self.page.update()
@@ -706,7 +711,7 @@ class Planner(ProfileUI):
                 error.value = self.t("Unable to save. Check the values and try again.")
                 self.page.update()
                 return
-            if table in ("transactions", "meals", "paychecks"):
+            if table in ("transactions", "paychecks"):
                 self.month = data["date"][:7]
             self.page.pop_dialog()
             self.render()
@@ -746,6 +751,53 @@ class Planner(ProfileUI):
                 size=13,
             )
         ]
+
+    def spending_ring(self, values, total):
+        palette = ("#0F4C5C", "#D5A943", "#477E74", "#7679A0", "#A45446", "#8CA399")
+        items = [(name, amount) for name, amount in values.items() if amount > 0]
+        if len(items) > len(palette):
+            items = [*items[:5], ("Other categories", sum(amount for _, amount in items[5:]))]
+        offset = -.25
+        segments = []
+        def point(radius, angle):
+            return f"{80 + radius * cos(angle * tau):.5f} {80 + radius * sin(angle * tau):.5f}"
+
+        for (_, amount), color in zip(items, palette):
+            portion = amount / total
+            end = offset + portion
+            if portion == 1:
+                segments.append(f'<circle cx="80" cy="80" r="66" fill="none" stroke="{color}" stroke-width="23"/>')
+            else:
+                large = int(portion > .5)
+                segments.append(f'<path fill="{color}" d="M {point(77.5, offset)} A 77.5 77.5 0 {large} 1 {point(77.5, end)} '
+                                f'L {point(54.5, end)} A 54.5 54.5 0 {large} 0 {point(54.5, offset)} Z"/>')
+            offset = end
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">' + "".join(segments) + "</svg>"
+        ring = ft.Stack([
+            ft.Image(svg.encode(), width=160, height=160, exclude_from_semantics=True),
+            ft.Container(width=108, height=92, alignment=ft.Alignment.CENTER, content=ft.Column(
+                [ft.Text(self.t("Spent"), size=12, text_align=ft.TextAlign.CENTER),
+                 ft.Text(self.money(total), size=14, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER)],
+                tight=True, spacing=1, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                alignment=ft.MainAxisAlignment.CENTER)),
+        ], width=160, height=160, alignment=ft.Alignment.CENTER)
+        return ft.Row([ring], alignment=ft.MainAxisAlignment.CENTER)
+
+    def target_plan(self, net=None):
+        goals = self.db.rows("goals")
+        debts = self.db.rows("debts")
+        if not any(item["deadline"] for item in goals + debts):
+            return []
+        if net is None:
+            net = totals(self.db.rows("transactions", self.month))[2]
+        savings = sum(monthly_target(row["target"] - row["amount"], row["deadline"], self.month) for row in goals)
+        payments = sum(monthly_target(row["amount"], row["deadline"], self.month) for row in debts)
+        available = net - savings - payments
+        return [self.panel("Monthly target plan", [self.cards([
+            ("Save this month", self.money(savings)),
+            ("Pay this month", self.money(payments)),
+            ("Plan shortfall" if available < 0 else "Net after targets", self.money(abs(available))),
+        ])])]
 
     def dashboard(self):
         entries = self.db.rows("transactions", self.month)
@@ -794,7 +846,7 @@ class Planner(ProfileUI):
                 [
                     ("Income", self.money(income)),
                     ("Expenses", self.money(expenses)),
-                    ("Net", self.money(net)),
+                    ("Debt owed" if net < 0 else "Net", self.money(abs(net))),
                     (
                         "Savings rate",
                         format_percent(net / income, "#,##0.00%", locale=self.language)
@@ -803,6 +855,7 @@ class Planner(ProfileUI):
                     ),
                 ]
             ),
+            *self.target_plan(net),
             self.panel(
                 "Monthly cash flow",
                 [
@@ -810,17 +863,15 @@ class Planner(ProfileUI):
                     for label, value in [
                         ("Income", income),
                         ("Expenses", expenses),
-                        ("Net", net),
+                        ("Debt owed" if net < 0 else "Net", abs(net)),
                     ]
                 ],
             ),
             self.panel(
                 "Spending by category",
-                [
-                    self.bar(label, value, expenses)
-                    for label, value in by_category.items()
-                ]
-                or [self.note("Record an expense to see the category breakdown.")],
+                [self.spending_ring(by_category, expenses), *(
+                    self.bar(label, value, expenses) for label, value in by_category.items()
+                )] if expenses else [self.note("Record an expense to see the category breakdown.")],
             ),
             self.panel(
                 "Upcoming bills",
@@ -861,9 +912,10 @@ class Planner(ProfileUI):
             if row["type"] == "Income"
             else -row["amount_minor"]
         )
-        actions = (
-            self.actions("transactions", row, self.edit_transaction) if editable else ()
-        )
+        actions = (self.actions("transactions", row, self.edit_transaction)
+                   if editable and not row.get("source") else ())
+        if editable and row.get("source"):
+            metadata += " · " + self.t("Managed in its source section")
         return self.row(row["description"], metadata, self.money(signed), actions)
 
     def edit_transaction(self, row=None):
@@ -989,7 +1041,7 @@ class Planner(ProfileUI):
                 [
                     ("Income", self.money(income)),
                     ("Expenses", self.money(expenses)),
-                    ("Net", self.money(net)),
+                    ("Debt owed" if net < 0 else "Net", self.money(abs(net))),
                 ]
             ),
             self.panel(
@@ -1129,7 +1181,7 @@ class Planner(ProfileUI):
             ),
             self.panel("Bill alerts", self.alert_rows(self.alerts())),
             self.note(
-                "Record payments in Transactions to include them in monthly spending."
+                "New bills are posted automatically. Marking a new bill paid in its posted month does not add a duplicate."
             ),
         ]
 
@@ -1176,7 +1228,7 @@ class Planner(ProfileUI):
                 self.add_button("Subscription", edit),
             ),
             self.note(
-                "Record subscription charges in Transactions to include them in monthly spending."
+                "New subscriptions are posted automatically in the selected month."
             ),
         ]
 
@@ -1204,6 +1256,7 @@ class Planner(ProfileUI):
             )
 
         return [
+            *self.target_plan(),
             self.title("Paycheck Planner", "Plan how to allocate each paycheck."),
             self.cards(
                 [
@@ -1235,7 +1288,7 @@ class Planner(ProfileUI):
                 self.add_button("Paycheck", edit),
             ),
             self.note(
-                "Paycheck plans are forecasts. Record actual income in Transactions."
+                "New paychecks are posted as income. Allocations are planning figures."
             ),
         ]
 
@@ -1256,6 +1309,7 @@ class Planner(ProfileUI):
                     ("name", "Debt name" if is_debt else "Goal name"),
                     ("amount", "Remaining" if is_debt else "Saved"),
                     ("target", "Starting balance" if is_debt else "Target"),
+                    ("deadline", "Target month (YYYY-MM)"),
                 ],
                 row,
             )
@@ -1278,7 +1332,7 @@ class Planner(ProfileUI):
                     if is_debt and entered == full and entered > 0:
                         amount = row["amount"]
                     if amount <= 0 or not self.db.change_balance(
-                        table, row["id"], -amount if is_debt else amount
+                        table, row["id"], -amount if is_debt else amount, self.month
                     ):
                         raise ValueError
                 except (ValueError, ArithmeticError):
@@ -1309,6 +1363,9 @@ class Planner(ProfileUI):
                 + " · "
                 + format_percent(progress, locale=self.language)
             )
+            if row["deadline"]:
+                planned = monthly_target(row["amount"] if is_debt else row["target"] - row["amount"], row["deadline"], self.month)
+                subtitle += " · " + self.t("Pay this month" if is_debt else "Save this month") + ": " + self.money(planned)
             lines += [
                 self.row(
                     row["name"],
@@ -1321,6 +1378,7 @@ class Planner(ProfileUI):
                 ),
             ]
         if is_debt:
+            shortfall = max(0, -totals(self.db.rows("transactions", self.month))[2])
             return [
                 self.title(
                     "Debt Payoff", "Track balances and apply payments to each debt"
@@ -1332,13 +1390,16 @@ class Planner(ProfileUI):
                         ("Starting balances", self.money(target)),
                     ]
                 ),
+                *([self.panel("Monthly cash-flow shortfall", [
+                    self.note(self.t("Debt owed") + ": " + self.money(shortfall))
+                ])] if shortfall else []),
                 self.panel(
                     "Debt accounts",
                     lines or [self.note("No entries yet.")],
                     self.add_button(label, edit),
                 ),
                 self.note(
-                    "Debt balances flow into Net Worth. Use Transactions to record any payment you want reflected in monthly cash flow."
+                    "Debt balances flow into Net Worth. Payments are posted automatically."
                 ),
             ]
         return [
@@ -1369,25 +1430,26 @@ class Planner(ProfileUI):
     def challenge(self):
         weeks = range(1, 53)
         checked = self.db.weeks()
-        target = sum(weeks) * 100
-        amount = sum(checked) * 100
+        amounts = self.db.setting("challenge_amounts", [week * 100 for week in weeks])
+        target = sum(amounts)
+        amount = sum(amounts[week - 1] for week in checked)
         summary = self.row(
             self.t("Saved"),
             self.t("of {total}", total=self.money(target)),
             self.money(amount),
         )
-        progress = ft.ProgressBar(value=amount / target, color=self.primary, bgcolor="#E3ECE7")
+        progress = ft.ProgressBar(value=amount / target if target else 0, color=self.primary, bgcolor="#E3ECE7")
 
         def toggle(week):
-            self.db.toggle_week(week)
-            updated = sum(self.db.weeks()) * 100
+            self.db.toggle_week(week, self.month)
+            updated = sum(amounts[value - 1] for value in self.db.weeks())
             summary.content.controls[0].controls[-1].value = self.money(updated)
-            progress.value = updated / target
+            progress.value = updated / target if target else 0
             self.page.update()
 
         checks = [
             ft.Checkbox(
-                self.t("Week {week}", week=week) + " · " + self.money(week * 100),
+                self.t("Week {week}", week=week) + " · " + self.money(amounts[week - 1]),
                 value=week in checked,
                 on_change=lambda _, week=week: toggle(week),
                 col={"xs": 6, "sm": 4, "lg": 3},
@@ -1401,8 +1463,8 @@ class Planner(ProfileUI):
                 ft.Text(
                     self.t(
                         "Save {first} in week 1, {second} in week 2, and increase by {first} each week",
-                        first=self.money(100),
-                        second=self.money(200),
+                        first=self.money(amounts[0]),
+                        second=self.money(amounts[1]),
                     ),
                     color=self.muted,
                     size=13,
@@ -1463,101 +1525,6 @@ class Planner(ProfileUI):
             self.note("Add liabilities here if you track them outside Debt Payoff."),
         ]
 
-    def food(self):
-        meals = self.db.rows("meals", self.month)
-        groceries = self.db.rows("groceries", self.month)
-
-        def edit_meal(row=None):
-            self.editor(
-                "meals",
-                "Meal",
-                [
-                    ("date", "Date"),
-                    ("slot", "Meal", ("Breakfast", "Lunch", "Dinner", "Snack")),
-                    ("name", "What are you having?"),
-                ],
-                row,
-                {"date": self.entry_date(), "slot": "Dinner"},
-            )
-
-        def edit_grocery(row=None):
-            self.editor(
-                "groceries",
-                "Grocery item",
-                [("name", "Item"), ("qty", "Quantity"), ("amount", "Unit cost")],
-                row,
-                {"qty": 1, "month": self.month, "bought": 0},
-            )
-
-        def toggle(row):
-            self.db.save(
-                "groceries", {**row, "bought": int(not row["bought"])}, row["id"]
-            )
-            self.render()
-
-        return [
-            self.title(
-                "Meal & Grocery Planner", "Plan meals and check off your shopping list"
-            ),
-            self.cards(
-                [
-                    ("Meals planned", str(len(meals))),
-                    (
-                        "Estimated grocery cost",
-                        self.money(
-                            sum(row["amount"] * row["qty"] for row in groceries)
-                        ),
-                    ),
-                    (
-                        "Left to buy",
-                        self.money(
-                            sum(
-                                row["amount"] * row["qty"]
-                                for row in groceries
-                                if not row["bought"]
-                            )
-                        ),
-                    ),
-                ]
-            ),
-            self.panel(
-                "Meal schedule",
-                [
-                    self.row(
-                        row["name"],
-                        f"{self.day_title(date.fromisoformat(row['date']))} · {self.t(row['slot'])}",
-                        actions=self.actions("meals", row, edit_meal),
-                    )
-                    for row in reversed(meals)
-                ]
-                or [self.note("No entries yet.")],
-                self.add_button("Meal", edit_meal),
-            ),
-            self.panel(
-                "Grocery list",
-                [
-                    self.row(
-                        row["name"],
-                        f"{row['qty']} × {self.money(row['amount'])}",
-                        self.money(row["qty"] * row["amount"]),
-                        self.actions(
-                            "groceries",
-                            row,
-                            edit_grocery,
-                            ft.Checkbox(
-                                self.t("Purchased"),
-                                value=bool(row["bought"]),
-                                on_change=lambda _, row=row: toggle(row),
-                            ),
-                        ),
-                    )
-                    for row in groceries
-                ]
-                or [self.note("No entries yet.")],
-                self.add_button("Grocery item", edit_grocery),
-            ),
-        ]
-
     def analytics(self):
         data = analyze(self.db.rows("transactions"), self.month)
         category = data["categories"]
@@ -1566,7 +1533,8 @@ class Planner(ProfileUI):
 
         def stats(values):
             return [
-                self.row(self.t(label), trailing=self.money(value))
+                self.row(self.t("Debt owed" if label == "Net" and value < 0 else label),
+                         trailing=self.money(abs(value) if label == "Net" else value))
                 for label, value in zip(labels, values)
             ]
 
@@ -1617,14 +1585,30 @@ class Planner(ProfileUI):
                 self.render()
 
         def currency(value):
-            if value in CURRENCIES and value != self.currency:
-                def apply():
-                    self.currency = value
-                    self.db.set_setting("currency", value)
-                self.confirm("Change profile currency label?", apply,
-                             "Existing numbers will stay exactly the same.", action_label="Save")
-            else:
-                self.render()
+            old = self.currency
+            if value not in CURRENCIES or value == old:
+                return
+            quote = self.rates.conversion_quote(old, value)
+            if not quote:
+                self.page.show_dialog(ft.AlertDialog(
+                    title=self.t("Exchange rate unavailable"),
+                    content=self.note("No downloaded exchange rate is available for this currency pair. Refresh rates before converting."),
+                    actions=[ft.TextButton(self.t("Cancel"), on_click=lambda _: self.page.pop_dialog())],
+                ))
+                return
+            ratio, stamp = quote
+
+            def apply():
+                try:
+                    self.db.convert_currency(old, value, ratio)
+                    self.currency = self.db.setting("currency", old)
+                except (ValueError, ArithmeticError, sqlite3.Error) as error:
+                    self.page.show_dialog(ft.AlertDialog(
+                        title=self.t("Conversion failed"), content=self.note(str(error)),
+                        actions=[ft.TextButton(self.t("Cancel"), on_click=lambda _: self.page.pop_dialog())],
+                    ))
+            detail = f"1 {old} = {ratio} {value} · {self.t('Oldest quote')}: {stamp:%Y-%m-%d %H:%M}"
+            self.confirm("Convert every amount in this profile?", apply, detail, action_label="Save")
 
         lead = ft.TextField(
             label=self.t("Days before due"),
@@ -1685,7 +1669,7 @@ class Planner(ProfileUI):
                 [
                     self.currency_picker(self.currency, currency),
                     self.note(
-                        "Amounts are saved exactly as entered in this profile’s currency. Exchange rates are reference only."
+                        "New entries use the profile currency. Changing it here converts stored amounts after confirmation."
                     ),
                     ft.Text(
                         status,

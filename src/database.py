@@ -2,6 +2,9 @@
 
 from contextlib import contextmanager
 from datetime import date
+from decimal import Decimal
+
+from .ledger import CATEGORIES, MONEY_FIELDS, convert_minor, due_date, posting
 from pathlib import Path
 import json
 import os
@@ -22,11 +25,9 @@ FIELDS = {
     "bills": ("name", "amount", "day"),
     "paychecks": ("date", "name", "amount", "essentials", "savings", "other"),
     "subscriptions": ("name", "amount", "day"),
-    "debts": ("name", "amount", "target"),
-    "goals": ("name", "amount", "target"),
+    "debts": ("name", "amount", "target", "deadline"),
+    "goals": ("name", "amount", "target", "deadline"),
     "accounts": ("name", "amount", "type"),
-    "meals": ("date", "name", "slot"),
-    "groceries": ("month", "name", "amount", "qty", "bought"),
 }
 
 SCHEMA = """
@@ -42,6 +43,10 @@ CREATE TABLE IF NOT EXISTS transactions (
     payment_method TEXT NOT NULL,
     type TEXT NOT NULL CHECK(type IN ('Income', 'Expense')),
     description TEXT NOT NULL CHECK(length(trim(description)) > 0)
+);
+CREATE TABLE IF NOT EXISTS linked_transactions (
+    transaction_id INTEGER PRIMARY KEY REFERENCES transactions(id) ON DELETE CASCADE,
+    source TEXT NOT NULL, record TEXT NOT NULL, UNIQUE(source, record)
 );
 CREATE INDEX IF NOT EXISTS transactions_date ON transactions(date);
 CREATE TABLE IF NOT EXISTS presets (
@@ -87,14 +92,6 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE TABLE IF NOT EXISTS challenge (
     week INTEGER PRIMARY KEY CHECK(week BETWEEN 1 AND 52)
 );
-CREATE TABLE IF NOT EXISTS meals (
-    id INTEGER PRIMARY KEY, date TEXT NOT NULL, name TEXT NOT NULL, slot TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS groceries (
-    id INTEGER PRIMARY KEY, month TEXT NOT NULL, name TEXT NOT NULL,
-    amount INTEGER NOT NULL CHECK(amount >= 0), qty INTEGER NOT NULL CHECK(qty > 0),
-    bought INTEGER NOT NULL DEFAULT 0 CHECK(bought IN (0, 1))
-);
 """
 
 
@@ -119,15 +116,26 @@ class Database:
             db.execute("BEGIN IMMEDIATE")
             cols = {row["name"] for row in db.execute("PRAGMA table_xinfo(transactions)")}
             if "amount_usd_cents" in cols:
+                db.execute("DROP TABLE linked_transactions")
                 db.execute("ALTER TABLE transactions RENAME TO legacy_transactions")
                 start = SCHEMA.index("CREATE TABLE IF NOT EXISTS transactions")
-                end = SCHEMA.index("CREATE INDEX", start)
+                end = SCHEMA.index("CREATE TABLE IF NOT EXISTS linked_transactions", start)
                 db.execute(SCHEMA[start:end])
                 db.execute("INSERT INTO transactions (id,date,amount_minor,category,payment_method,type,description) "
                            "SELECT id,date,amount_usd_cents,category,payment_method,type,description FROM legacy_transactions")
                 db.execute("DROP TABLE legacy_transactions")
+                links = SCHEMA.index("CREATE TABLE IF NOT EXISTS linked_transactions")
+                db.execute(SCHEMA[links:SCHEMA.index("CREATE INDEX", links)])
                 db.execute("CREATE INDEX IF NOT EXISTS transactions_date ON transactions(date)")
                 db.execute("INSERT OR REPLACE INTO preferences VALUES ('currency', ?)", (json.dumps("USD"),))
+            # Clean both old planner tables and their generated postings in each profile.
+            db.execute("DELETE FROM transactions WHERE id IN "
+                       "(SELECT transaction_id FROM linked_transactions WHERE source IN ('meals', 'groceries'))")
+            db.execute("DROP TABLE IF EXISTS meals")
+            db.execute("DROP TABLE IF EXISTS groceries")
+            for table in ("debts", "goals"):
+                if "deadline" not in {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN deadline TEXT NOT NULL DEFAULT ''")
             self.fresh = not db.execute("SELECT 1 FROM preferences WHERE key = 'initialized'").fetchone()
             if self.fresh:
                 if seed:
@@ -168,7 +176,9 @@ class Database:
             return [
                 dict(row)
                 for row in db.execute(
-                    f"SELECT * FROM {table} {clause} ORDER BY {order}",
+                    f"SELECT * FROM {table}" +
+                    (" LEFT JOIN linked_transactions ON id = transaction_id" if table == "transactions" else "") +
+                    f" {clause} ORDER BY {order}",
                     (month,) if clause else (),
                 )
             ]
@@ -177,17 +187,47 @@ class Database:
     def insert(db, table, rows):
         fields = FIELDS[table]
         values = ",".join("?" for _ in fields)
+        if table in ("goals", "debts"):
+            rows = [(*row, "") if len(row) == 3 else row for row in rows]
         db.executemany(
             f"INSERT INTO {table} ({','.join(fields)}) VALUES ({values})", rows
         )
 
-    def save(self, table, values, ident=None):
-        fields = FIELDS[table]
-        params = tuple(values[field] for field in fields)
-        with self.connect() as db:
-            if ident is None:
-                self.insert(db, table, [params])
+    @staticmethod
+    def _linked(db, source, record, values=None, create=False):
+        record = str(record)
+        linked = db.execute(
+            "SELECT transaction_id FROM linked_transactions WHERE source = ? AND record = ?",
+            (source, record),
+        ).fetchone()
+        if linked:
+            if values is None:
+                db.execute("DELETE FROM transactions WHERE id = ?", (linked[0],))
             else:
+                columns = ", ".join(field + " = ?" for field in FIELDS["transactions"])
+                db.execute(f"UPDATE transactions SET {columns} WHERE id = ?", (*values, linked[0]))
+        elif create and values is not None:
+            ident = db.execute(
+                "INSERT INTO transactions (date,amount_minor,category,payment_method,type,description) VALUES (?,?,?,?,?,?)",
+                values,
+            ).lastrowid
+            db.execute("INSERT INTO linked_transactions VALUES (?,?,?)", (ident, source, record))
+
+    def save(self, table, values, ident=None, month=None):
+        fields = FIELDS[table]
+        params = tuple(values.get(field, "") if field == "deadline" else values[field] for field in fields)
+        with self.connect() as db:
+            created = ident is None
+            previous = db.execute(f"SELECT amount FROM {table} WHERE id = ?", (ident,)).fetchone() if (
+                not created and table in ("goals", "debts")
+            ) else None
+            if created:
+                columns = ",".join(fields)
+                slots = ",".join("?" for _ in fields)
+                ident = db.execute(f"INSERT INTO {table} ({columns}) VALUES ({slots})", params).lastrowid
+            else:
+                if table == "transactions" and db.execute("SELECT 1 FROM linked_transactions WHERE transaction_id = ?", (ident,)).fetchone():
+                    return
                 if table == "budgets":
                     old = db.execute(
                         "SELECT name, month FROM budgets WHERE id = ?", (ident,)
@@ -203,9 +243,21 @@ class Database:
                     f"UPDATE {table} SET {updates} WHERE id = ?", (*params, ident)
                 )
 
+            if table in CATEGORIES:
+                existing = db.execute("SELECT date, amount_minor FROM transactions JOIN linked_transactions ON id = transaction_id "
+                                      "WHERE source = ? AND record = ?", (table, str(ident))).fetchone()
+                booked_month = existing[0][:7] if existing else month or date.today().isoformat()[:7]
+                entry = posting(table, values, booked_month)
+                if previous and existing:
+                    entry = (entry[0], max(0, existing["amount_minor"] + entry[1] - previous["amount"]), *entry[2:])
+                self._linked(db, table, ident, entry, created)
+
     def delete(self, table, ident):
-        FIELDS[table]  # Only registered tables may be interpolated.
+        FIELDS[table]
         with self.connect() as db:
+            if table == "transactions" and db.execute("SELECT 1 FROM linked_transactions WHERE transaction_id = ?", (ident,)).fetchone():
+                return
+            self._linked(db, table, ident)
             db.execute(f"DELETE FROM {table} WHERE id = ?", (ident,))
 
     def paid(self):
@@ -217,31 +269,87 @@ class Database:
 
     def toggle_bill(self, ident, month):
         with self.connect() as db:
-            if not db.execute(
-                "DELETE FROM bill_payments WHERE bill_id = ? AND month = ?",
-                (ident, month),
-            ).rowcount:
-                db.execute("INSERT INTO bill_payments VALUES (?, ?)", (ident, month))
+            key = f"{month}/{ident}"
+            if db.execute("DELETE FROM bill_payments WHERE bill_id = ? AND month = ?", (ident, month)).rowcount:
+                self._linked(db, "bill-payment", key)
+                return
+            db.execute("INSERT INTO bill_payments VALUES (?, ?)", (ident, month))
+            booked = db.execute(
+                "SELECT 1 FROM linked_transactions JOIN transactions ON transaction_id = id "
+                "WHERE source = 'bills' AND record = ? AND substr(date, 1, 7) = ?", (str(ident), month),
+            ).fetchone()
+            if not booked:
+                bill = dict(db.execute("SELECT * FROM bills WHERE id = ?", (ident,)).fetchone())
+                self._linked(db, "bill-payment", key, posting("bills", bill, month), True)
 
     def weeks(self):
         with self.connect() as db:
             return {row["week"] for row in db.execute("SELECT week FROM challenge")}
 
-    def toggle_week(self, week):
+    def toggle_week(self, week, month=None):
         with self.connect() as db:
-            if not db.execute("DELETE FROM challenge WHERE week = ?", (week,)).rowcount:
-                db.execute("INSERT INTO challenge VALUES (?)", (week,))
+            if db.execute("DELETE FROM challenge WHERE week = ?", (week,)).rowcount:
+                self._linked(db, "challenge", week)
+                return
+            db.execute("INSERT INTO challenge VALUES (?)", (week,))
+            saved = db.execute("SELECT value FROM preferences WHERE key = 'challenge_amounts'").fetchone()
+            amount = json.loads(saved[0])[week - 1] if saved else week * 100
+            posted = (month or date.today().isoformat()[:7]) + "-01"
+            self._linked(db, "challenge", week,
+                         (posted, amount, "Savings contribution", "Other", "Expense", f"Savings challenge · {week}"), True)
 
-    def change_balance(self, table, ident, signed_cents):
+    def change_balance(self, table, ident, signed_cents, month=None):
         if table not in ("goals", "debts"):
             raise ValueError(table)
         with self.connect() as db:
-            return bool(
-                db.execute(
-                    f"UPDATE {table} SET amount = amount + ? WHERE id = ? AND amount + ? >= 0",
-                    (signed_cents, ident, signed_cents),
-                ).rowcount
-            )
+            changed = db.execute(
+                f"UPDATE {table} SET amount = amount + ? WHERE id = ? AND amount + ? >= 0",
+                (signed_cents, ident, signed_cents),
+            ).rowcount
+            if changed:
+                name = db.execute(f"SELECT name FROM {table} WHERE id = ?", (ident,)).fetchone()[0]
+                category = "Savings contribution" if table == "goals" else "Debt payment"
+                posted = (month or date.today().isoformat()[:7]) + "-01"
+                event = db.execute("SELECT coalesce(max(id),0) + 1 FROM transactions").fetchone()[0]
+                self._linked(db, table + "-activity", event,
+                             (posted, abs(signed_cents), category, "Other", "Expense", name), True)
+            return bool(changed)
+
+    def convert_currency(self, old, new, ratio):
+        rate = Decimal(str(ratio))
+        if not rate.is_finite() or rate <= 0:
+            raise ValueError("Invalid exchange rate")
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            current = db.execute("SELECT value FROM preferences WHERE key = 'currency'").fetchone()
+            if (json.loads(current[0]) if current else "USD") != old or new == old:
+                return
+            for table, fields in FIELDS.items():
+                money = [key for key in fields if key in MONEY_FIELDS]
+                if not money:
+                    continue
+                assignments = ", ".join(key + "=?" for key in money)
+                for row in db.execute(f"SELECT * FROM {table}").fetchall():
+                    converted = {key: convert_minor(row[key], rate) for key in money}
+                    if "target" in converted:
+                        converted["target"] = max(1, converted["target"])
+                    if table == "paychecks":
+                        converted["amount"] = max(1, converted["amount"])
+                        remaining = converted["amount"]
+                        for key in ("essentials", "savings", "other"):
+                            converted[key] = min(converted[key], remaining)
+                            remaining -= converted[key]
+                    db.execute(f"UPDATE {table} SET {assignments} WHERE id=?",
+                               (*converted.values(), row["id"]))
+            db.execute("UPDATE transactions SET amount_minor = (SELECT amount FROM paychecks "
+                       "JOIN linked_transactions ON CAST(id AS TEXT) = record WHERE transaction_id = transactions.id) "
+                       "WHERE id IN (SELECT transaction_id FROM linked_transactions WHERE source = 'paychecks')")
+            raw = db.execute("SELECT value FROM preferences WHERE key = 'challenge_amounts'").fetchone()
+            weeks = json.loads(raw[0]) if raw else [week * 100 for week in range(1, 53)]
+            db.executemany("INSERT OR REPLACE INTO preferences VALUES (?, ?)", (
+                ("currency", json.dumps(new)),
+                ("challenge_amounts", json.dumps([convert_minor(value, rate) for value in weeks])),
+            ))
 
     def reset(self, month):
         with self.connect() as db:
@@ -253,26 +361,30 @@ class Database:
         with self.connect() as db:
             db.execute("BEGIN")
             data = {table: [dict(row) for row in db.execute(f"SELECT * FROM {table}")]
-                    for table in (*FIELDS, "bill_payments", "challenge")}
+                    for table in (*FIELDS, "bill_payments", "challenge", "linked_transactions")}
             data["preferences"] = {row["key"]: json.loads(row["value"]) for row in db.execute(
-                "SELECT * FROM preferences WHERE key IN ('currency','language','bill_lead_days','custom_categories')"
+                "SELECT * FROM preferences WHERE key IN ('currency','language','bill_lead_days','custom_categories','challenge_amounts')"
             )}
         return data
 
     def restore(self, data):
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            links = data.get("linked_transactions", [])
+            removed = {row["transaction_id"] for row in links if row["source"] in ("meals", "groceries")}
             for table, fields in FIELDS.items():
                 db.execute(f"DELETE FROM {table}")
                 columns = ("id", *fields)
                 slots = ",".join("?" for _ in columns)
                 rows = data[table]
                 for row in rows:
+                    if table == "transactions" and row["id"] in removed:
+                        continue
                     if type(row["id"]) is not int:
                         raise ValueError("Invalid record ID")
                     for field in fields:
-                        value = row[field]
-                        if field in {"amount", "amount_minor", "target", "day", "qty", "bought", "essentials", "savings", "other"}:
+                        value = row.get(field, "") if field == "deadline" else row[field]
+                        if field in {"amount", "amount_minor", "target", "day", "essentials", "savings", "other"}:
                             if type(value) is not int or not 0 <= value <= 100_000_000_000:
                                 raise ValueError("Invalid monetary amount or count")
                         elif not isinstance(value, str):
@@ -280,23 +392,32 @@ class Database:
                         elif field == "date":
                             if date.fromisoformat(value).isoformat() != value:
                                 raise ValueError("Invalid date")
-                        elif field == "month":
+                        elif field in ("month", "deadline") and (value or field == "month"):
                             if date.fromisoformat(value + "-01").isoformat()[:7] != value:
                                 raise ValueError("Invalid month")
                     db.execute(f"INSERT INTO {table} ({','.join(columns)}) VALUES ({slots})",
-                               tuple(row[field] for field in columns))
+                               tuple(row.get(field, "") if field == "deadline" else row[field] for field in columns))
             db.execute("DELETE FROM bill_payments")
             db.execute("DELETE FROM challenge")
             db.executemany("INSERT INTO bill_payments VALUES (?,?)",
                            [(r["bill_id"], r["month"]) for r in data["bill_payments"]])
             db.executemany("INSERT INTO challenge VALUES (?)", [(r["week"],) for r in data["challenge"]])
+            for link in links:
+                if link["transaction_id"] in removed:
+                    continue
+                db.execute("INSERT INTO linked_transactions VALUES (?,?,?)",
+                           (link["transaction_id"], link["source"], link["record"]))
+            weeks = data["preferences"].get("challenge_amounts")
+            if weeks is not None and (not isinstance(weeks, list) or len(weeks) != 52 or
+                                     any(type(value) is not int or not 0 <= value <= 100_000_000_000 for value in weeks)):
+                raise ValueError("Invalid weekly challenge amounts")
             names = data["preferences"].get("custom_categories", [])
             if not isinstance(names, list) or any(
                 not isinstance(name, str) or not name.strip() or len(name) > 100 for name in names
             ):
                 raise ValueError("Invalid transaction categories")
             for key, val in data["preferences"].items():
-                if key in ("currency", "language", "bill_lead_days", "custom_categories"):
+                if key in ("currency", "language", "bill_lead_days", "custom_categories", "challenge_amounts"):
                     db.execute("INSERT OR REPLACE INTO preferences VALUES (?,?)", (key, json.dumps(val)))
 
     def append_transactions(self, rows):
@@ -365,7 +486,7 @@ class Database:
                 ("Software suite", 5999, 12),
                 ("Mobile plan", 7999, 16),
                 ("Cloud storage", 999, 20),
-                ("Meal membership", 7031, 25),
+                ("Workspace membership", 7031, 25),
             ],
         )
         self.insert(
@@ -398,23 +519,5 @@ class Database:
                 ("Investments", 997000, "Asset"),
                 ("Cash and savings", 390000, "Asset"),
                 ("Other liabilities", 0, "Liability"),
-            ],
-        )
-        self.insert(
-            db,
-            "meals",
-            [
-                (d(5), "Lemon chicken and rice", "Dinner"),
-                (d(6), "Black bean tacos", "Dinner"),
-                (d(7), "Roasted vegetable wraps", "Lunch"),
-            ],
-        )
-        self.insert(
-            db,
-            "groceries",
-            [
-                (month, "Chicken breast", 900, 1, 0),
-                (month, "Brown rice", 350, 1, 0),
-                (month, "Bell peppers", 150, 3, 0),
             ],
         )
