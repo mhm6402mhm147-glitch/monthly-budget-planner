@@ -156,6 +156,8 @@ function subscribe(listener: () => void) {
   };
 }
 
+export const storageStatus = () => snapshot.status;
+
 export function usePlanner() {
   return useSyncExternalStore(subscribe, () => snapshot);
 }

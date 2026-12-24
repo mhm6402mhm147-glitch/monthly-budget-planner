@@ -74,6 +74,16 @@ async function pdfText(url: string, limit: number, start = 1) {
     await document.destroy();
   }
 }
+export function parseNigeriaVatRate(text: string) {
+  const raw = text.match(/VAT shall be charged on the value of all taxable supplies at the rate of\s*(\d+(?:[.,]\d+)?)\s*%/i)?.[1];
+  return raw === undefined ? undefined : Number(raw.replace(',', '.'));
+}
+export function parsePakistanSalesTaxRate(text: string) {
+  const value = text.match(/tax known as sales tax at the rate of\s*(?:\d{1,4}\s*\[\s*)?(eighteen|seventeen|nineteen|twenty|\d+(?:\.\d+)?)\s*\]?\s*(?:per\s*cent|%)/i)?.[1];
+  if (!value) return undefined;
+  const words: Record<string, number> = { seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20 };
+  return words[value.toLowerCase()] ?? Number(value);
+}
 export function hasRegionalFeed(country: string, region: string) {
   return ['PK', 'IN', 'NG'].includes(country) || (country === 'US' && !!state(region)) ||
     !!publication(country, region)?.pattern;
@@ -82,7 +92,7 @@ export function hasRegionalFeed(country: string, region: string) {
 export async function fetchRegionalReference(country: string, region: string) {
   const reference = publication(country, region);
   if (reference?.pattern || country === 'NG' && reference) {
-    const pattern = country === 'NG' ? 'VAT shall be charged on the value of all taxable supplies at the rate of\\s*(\\d+(?:[.,]\\d+)?)\\s*%' : reference.pattern!;
+    const pattern = reference.pattern;
     let text: string;
     if (country === 'NG') text = await pdfText(reference.source, 96, 70);
     else {
@@ -90,11 +100,14 @@ export async function fetchRegionalReference(country: string, region: string) {
       document.querySelectorAll('script,style').forEach(element => element.remove());
       text = document.body.textContent?.replace(/\s+/g, ' ') ?? '';
     }
-    const match = text.match(new RegExp(pattern, 'i'));
-    const raw = match?.[1];
-    if (!raw) throw new Error('Standard rate could not be verified');
-    const chinese: Record<string, number> = { 十二: 12, 十三: 13, 十四: 14, 十五: 15, 十六: 16 };
-    const rate = chinese[raw] ?? Number(raw.replace(',', '.'));
+    let rate: number | undefined;
+    if (country === 'NG') rate = parseNigeriaVatRate(text);
+    else {
+      const raw = text.match(new RegExp(pattern!, 'i'))?.[1];
+      const chinese: Record<string, number> = { 十二: 12, 十三: 13, 十四: 14, 十五: 15, 十六: 16 };
+      rate = raw === undefined ? undefined : chinese[raw] ?? Number(raw.replace(',', '.'));
+    }
+    if (rate === undefined || !Number.isFinite(rate)) throw new Error('Standard rate could not be verified');
     return { source: reference.source, rates: [{ label: reference.rates[0].label, rate }] };
   }
   if (country === 'PK') {
@@ -116,10 +129,9 @@ export async function fetchRegionalReference(country: string, region: string) {
       }
     } catch { /* fall back to the verified publication URL */ }
     const text = await pdfText(source, 48);
-    const value = text.match(/tax known as sales tax at the rate of\s*(?:\d{1,4}\s*\[\s*)?(eighteen|seventeen|nineteen|twenty|\d+(?:\.\d+)?)\s*\]?\s*(?:per\s*cent|%)/i)?.[1];
-    if (!value) throw new Error('FBR section 3(1) was not recognized');
-    const words: Record<string, number> = { seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20 };
-    return { source, effective: edition, rates: [{ ...coverage.pakistan.rates[0], rate: words[value.toLowerCase()] ?? Number(value) }] };
+    const rate = parsePakistanSalesTaxRate(text);
+    if (rate === undefined) throw new Error('FBR section 3(1) was not recognized');
+    return { source, effective: edition, rates: [{ ...coverage.pakistan.rates[0], rate }] };
   }
   if (country === 'IN') {
     const publication = coverage.india;
