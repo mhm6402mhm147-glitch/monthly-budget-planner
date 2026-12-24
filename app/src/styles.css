@@ -972,3 +972,18 @@ input[type='month'] {
 .picker-option { width: 100%; text-align: start; }
 .picker-option[aria-pressed="true"] { border-color: var(--teal); font-weight: 700; }
 .category-create { display: grid; gap: .5rem; margin-block-start: .5rem; }
+
+/* A shared inset keeps the centre concentric with the ring. */
+.donut { position: relative; align-self: center; justify-self: center; max-width: 153px; }
+.donut-center { position: absolute; inset: 14%; width: auto; aspect-ratio: auto; place-content: center; overflow-wrap: anywhere; }
+.donut-center strong { font-size: clamp(11px, 2vw, 18px); }
+
+@font-face {
+  font-family: 'Jameel Noori Nastaliq';
+  src: url('./assets/fonts/JameelNooriNastaliq.ttf') format('truetype');
+  font-display: swap;
+}
+html[lang="ur"] :is(body, input, button, select, textarea) {
+  font-family: 'Jameel Noori Nastaliq', 'Planner Arabic', 'Planner Sans', sans-serif;
+  line-height: 1.9;
+}

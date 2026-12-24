@@ -7,10 +7,11 @@ export interface Entry {
 }
 export interface MoneyEntry extends Entry {
   amount: number;
-} // All currency values are integer USD cents.
+} // Monetary values use integer hundredths of the profile currency.
 export type TransactionType = 'Income' | 'Expense';
 export interface Transaction extends MoneyEntry {
   paymentMethod?: string;
+  linked?: { source: string; record: string };
   type: TransactionType;
   category: string;
   date: string;
@@ -29,18 +30,10 @@ export interface Paycheck extends MoneyEntry {
 }
 export interface TargetBalance extends MoneyEntry {
   target: number;
+  deadline?: string;
 }
 export interface Account extends MoneyEntry {
   type: 'Asset' | 'Liability';
-}
-export interface Meal extends Entry {
-  date: string;
-  slot: 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
-}
-export interface Grocery extends MoneyEntry {
-  month: string;
-  qty: number;
-  bought: boolean;
 }
 export interface Collections {
   transactions: Transaction[];
@@ -51,11 +44,10 @@ export interface Collections {
   debts: TargetBalance[];
   goals: TargetBalance[];
   assets: Account[];
-  meals: Meal[];
-  groceries: Grocery[];
 }
 export interface PlannerState extends Collections {
   customCategories?: string[];
+  challengeAmounts?: number[];
   month: string;
   settings: { language: Language; currency: Currency; billLeadDays: number };
   paidBills: Record<string, boolean>;
@@ -73,5 +65,4 @@ export type Page =
   | 'subscriptions'
   | 'debts'
   | 'goals'
-  | 'assets'
-  | 'food';
+  | 'assets';

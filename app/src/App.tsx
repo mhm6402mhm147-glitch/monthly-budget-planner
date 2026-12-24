@@ -1,3 +1,5 @@
+import { BrazilTaxEstimate } from './components/BrazilTaxEstimate';
+import { TaxEstimate } from './components/TaxEstimate';
 import { chooseNetwork, useNetworkPolicy } from './state/permission';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Page } from './types';
@@ -13,7 +15,6 @@ import { Subscriptions } from './components/Subscriptions';
 import { DebtPayoff } from './components/DebtPayoff';
 import { SavingsGoals } from './components/SavingsGoals';
 import { NetWorth } from './components/NetWorth';
-import { MealGrocery } from './components/MealGrocery';
 import { Settings } from './components/Settings';
 import { useUI, Panel } from './components/ui';
 import { Onboarding, PresetSection } from './components/Profiles';
@@ -33,7 +34,6 @@ const secondary: Array<[Page, string, string]> = [
   ['debts', 'Debt Payoff', '↓'],
   ['goals', 'Savings Goals', '◇'],
   ['assets', 'Net Worth', '◒'],
-  ['food', 'Meal & Grocery', '≡'],
 ];
 
 export default function App() {
@@ -91,7 +91,7 @@ export default function App() {
     preference.addEventListener('change', changed);
     return () => preference.removeEventListener('change', changed);
   }, []);
-  const dark = profile.colors.scheme === 'Dark' || (profile.colors.scheme === 'System' && prefersDark);
+  const dark = ['Dark', 'Midnight Indigo'].includes(profile.colors.scheme ?? '') || (profile.colors.scheme === 'System' && prefersDark);
   const tint = profile.colors.sections[page === 'presets' ? preset : page] ?? profile.colors.primary;
   const css = { '--teal': tint, '--gold': profile.colors.accent, '--paper': dark && profile.colors.scheme === 'System' ? '#111927' : profile.colors.background } as CSSProperties;
   if (!workspace.onboarded) return <Onboarding />;
@@ -102,15 +102,16 @@ export default function App() {
   </Panel></main>;
   const law = countries[profile.country];
   const pages = {
-    presets: <PresetSection sectionId={preset} />,
+    presets: <PresetSection sectionId={preset} requiresSelection={tax.result?.requiresSelection} rates={presets.some(row => row.id === preset && row.group !== 'Previous presets') &&
+      /^(tax|regional)\//.test(preset) ? tax.result?.rates : undefined} />,
     tax: <Panel title={t('Tax references')}>
       <p>{law?.name} {profile.region && '· ' + profile.region}</p>
       {law && <a href={law.url} target="_blank" rel="noreferrer">{law.authority}</a>}
-      <p role="status">{t(tax.status === 'checking' ? 'Checking published rates…' : tax.status === 'live' ? (profile.country === 'IN' ? 'Published IGST schedule · check amendments' : 'Live rates') :
+      <p role="status">{t(profile.country === 'BR' ? '2026 published tax snapshot' : tax.status === 'checking' ? 'Checking published rates…' : tax.status === 'live' ? (profile.country === 'IN' ? 'Published IGST schedule · check amendments' : 'Live rates') :
         tax.status === 'snapshot' ? 'Published reference · live check unavailable' : tax.result ? 'Showing cached rates' : 'Automatic rates unavailable for this jurisdiction.')}</p>
-      {tax.result && <><ul>{tax.result.rates.map(rate => <li key={rate.label}>{rate.label}: {rate.rate}%</li>)}</ul>
+      {profile.country === 'BR' ? <BrazilTaxEstimate key={profile.id + '/' + profile.region} region={profile.region} /> : tax.result && <><TaxEstimate key={profile.country + '/' + profile.region} rates={tax.result.rates} requiresSelection={tax.result.requiresSelection} />{!tax.result.requiresSelection && <ul>{tax.result.rates.map(rate => <li key={rate.label}>{rate.label}: {rate.rate}%</li>)}</ul>}
         <p><a href={tax.result.source} target="_blank" rel="noreferrer">{t('Source')}</a> · {tax.result.effective}{tax.result.updated ? ' · ' + new Date(tax.result.updated).toLocaleString(data.settings.language) : ''}</p></>}
-      <p>{t('Reference only. Check eligibility and effective dates with the relevant authority.')}</p>
+      <p>{t('Consumption tax estimate. Check eligibility and effective dates with the relevant authority.')}</p>
     </Panel>,
     dashboard: <Dashboard navigate={navigate} />,
     transactions: <Transactions openNew={route.addTransaction} />,
@@ -122,7 +123,6 @@ export default function App() {
     debts: <DebtPayoff />,
     goals: <SavingsGoals />,
     assets: <NetWorth />,
-    food: <MealGrocery />,
   };
 
   return (
