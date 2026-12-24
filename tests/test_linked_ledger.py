@@ -37,10 +37,15 @@ class LedgerTest(TestCase):
             db.save("presets", {"name":"Other","section":"theme/Insurance renewals","date":month+"-05","amount":1000,"notes":"","status":"Planned"}, month=month)
             db.toggle_week(1, month)
             self.assertEqual(len(db.rows("transactions", month)), 9)
-            self.assertEqual(monthly_target(80000, "2027-01", month), 40000)
-            self.assertIsNone(Rates(db).conversion_quote("PKR", "USD"))
-            db.set_setting("exchange_rates", {"quotes":{"PKR":{"rate":100,"updated":2000}}})
-            ratio, _ = Rates(db).conversion_quote("PKR", "USD")
+            self.assertEqual(monthly_target(80000, "2027-02", month), 40000)  # exact remaining months
+            self.assertEqual(monthly_target(80000, "2027-01", month), 80000)
+            ratio, stamp, estimate, stale = Rates(db).conversion_quote("PKR", "USD")
+            self.assertTrue(estimate)  # bundled offline estimate, labelled
+            self.assertAlmostEqual(ratio, 1 / 280)
+            from time import time as _now
+            db.set_setting("exchange_rates", {"quotes":{"PKR":{"rate":100,"updated":_now()}}})
+            ratio, _, estimate, stale = Rates(db).conversion_quote("PKR", "USD")
+            self.assertFalse(estimate or stale)
             db.convert_currency("PKR", "USD", ratio)
             self.assertEqual(db.setting("currency"), "USD")
             self.assertEqual(db.rows("subscriptions")[0]["amount"], 2100)
