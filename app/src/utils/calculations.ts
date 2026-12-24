@@ -77,15 +77,23 @@ export function billAlerts(state: PlannerState, today = localDate()) {
     .sort((a, b) => a.days - b.days);
 }
 
-export function monthlyTarget(remaining: number, deadline: string | undefined, month: string) {
-  if (!deadline) return 0;
+// Exact remaining-months math: the amount to set aside in each of the
+// months remaining until the target month. A target two calendar months
+// out spreads over 2 months (800 remaining -> 400/month, not 267). A
+// target in the current month, or already past, is due in full now.
+export function monthsUntil(deadline: string, month: string) {
   const [y, m] = month.split('-').map(Number);
   const [endYear, endMonth] = deadline.split('-').map(Number);
-  return Math.ceil(Math.max(0, remaining) / Math.max(1, (endYear - y) * 12 + endMonth - m + 1));
+  return (endYear - y) * 12 + endMonth - m;
+}
+export function monthlyTarget(remaining: number, deadline: string | undefined, month: string) {
+  if (!deadline) return 0;
+  return Math.ceil(Math.max(0, remaining) / Math.max(1, monthsUntil(deadline, month)));
 }
 
 export function plannedTargets(state: PlannerState) {
   const savings = sumBy(state.goals, goal => monthlyTarget(goal.target - goal.amount, goal.deadline, state.month));
   const debt = sumBy(state.debts, loan => monthlyTarget(loan.amount, loan.deadline, state.month));
-  return { savings, debt, available: monthly(state).net - savings - debt };
+  const net = monthly(state).net;
+  return { savings, debt, net, available: net - savings - debt };
 }
