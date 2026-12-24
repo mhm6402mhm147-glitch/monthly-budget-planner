@@ -18,7 +18,7 @@ from .database import Database
 from .profiles import Profiles
 from .profile_ui import ProfileUI
 from .i18n import LANGUAGES, RTL, translate
-from .rates import CURRENCIES, Rates
+from .rates import CURRENCIES, FALLBACK_AS_OF, Rates
 from .ledger import monthly_target
 from math import cos, sin, tau
 from .transaction_category import choices as transaction_categories, add_custom
@@ -793,11 +793,16 @@ class Planner(ProfileUI):
         savings = sum(monthly_target(row["target"] - row["amount"], row["deadline"], self.month) for row in goals)
         payments = sum(monthly_target(row["amount"], row["deadline"], self.month) for row in debts)
         available = net - savings - payments
-        return [self.panel("Monthly target plan", [self.cards([
-            ("Save this month", self.money(savings)),
-            ("Pay this month", self.money(payments)),
-            ("Plan shortfall" if available < 0 else "Net after targets", self.money(abs(available))),
-        ])])]
+        return [self.panel("Monthly target plan", [
+            self.cards([
+                ("Debt owed" if net < 0 else "Cash net before targets", self.money(abs(net))),
+                ("Save this month", self.money(savings)),
+                ("Pay this month", self.money(payments)),
+                ("Plan shortfall" if available < 0 else "Net after targets", self.money(abs(available))),
+            ]),
+            self.note("Net after targets = cash net − save this month − pay this month."),
+            *([self.note("This shortfall is this month's cash-flow gap, not your total debt balance.")] if net < 0 else []),
+        ])]
 
     def dashboard(self):
         entries = self.db.rows("transactions", self.month)
@@ -1391,7 +1396,8 @@ class Planner(ProfileUI):
                     ]
                 ),
                 *([self.panel("Monthly cash-flow shortfall", [
-                    self.note(self.t("Debt owed") + ": " + self.money(shortfall))
+                    self.note(self.t("Debt owed") + ": " + self.money(shortfall)),
+                    self.note("This shortfall is this month's cash-flow gap, not your total debt balance."),
                 ])] if shortfall else []),
                 self.panel(
                     "Debt accounts",
@@ -1555,9 +1561,10 @@ class Planner(ProfileUI):
             ),
             self.panel(
                 "Month-over-month",
-                stats(data["month_over_month"])
-                if data["month_over_month"] is not None
-                else [self.note("No prior-month data.")],
+                (stats(data["month_over_month"]) if data["month_over_month"] is not None
+                 else [self.note("No prior-month data.")])
+                + ([self.note("This shortfall is this month's cash-flow gap, not your total debt balance.")]
+                   if data["month_over_month"] is not None and data["month_over_month"][2] < 0 else []),
             ),
             self.panel(
                 "Unusual expenses",
@@ -1588,15 +1595,7 @@ class Planner(ProfileUI):
             old = self.currency
             if value not in CURRENCIES or value == old:
                 return
-            quote = self.rates.conversion_quote(old, value)
-            if not quote:
-                self.page.show_dialog(ft.AlertDialog(
-                    title=self.t("Exchange rate unavailable"),
-                    content=self.note("No downloaded exchange rate is available for this currency pair. Refresh rates before converting."),
-                    actions=[ft.TextButton(self.t("Cancel"), on_click=lambda _: self.page.pop_dialog())],
-                ))
-                return
-            ratio, stamp = quote
+            ratio, stamp, estimate, stale_ignored = self.rates.conversion_quote(old, value)
 
             def apply():
                 try:
@@ -1607,7 +1606,14 @@ class Planner(ProfileUI):
                         title=self.t("Conversion failed"), content=self.note(str(error)),
                         actions=[ft.TextButton(self.t("Cancel"), on_click=lambda _: self.page.pop_dialog())],
                     ))
-            detail = f"1 {old} = {ratio} {value} · {self.t('Oldest quote')}: {stamp:%Y-%m-%d %H:%M}"
+            if estimate:
+                detail = (f"1 {old} = {ratio:.8g} {value} · "
+                          + self.t("Bundled offline estimate (approximate, {asOf})", asOf=FALLBACK_AS_OF)
+                          + " · " + self.t("Offline estimate — refresh when online before relying on this rate."))
+                if stale_ignored:
+                    detail += " · " + self.t("Cached rate is stale (over 30 days) and is not used for conversion.")
+            else:
+                detail = f"1 {old} = {ratio:.8g} {value} · {self.t('Oldest quote')}: {stamp:%Y-%m-%d %H:%M}"
             self.confirm("Convert every amount in this profile?", apply, detail, action_label="Save")
 
         lead = ft.TextField(
@@ -1649,11 +1655,17 @@ class Planner(ProfileUI):
             else self.t("Offline — showing last / fixed rates")
         )
         source = (
-            self.t("Rate source: {source}", source=quote["source"])
+            self.t("Bundled offline estimate (approximate, {asOf})", asOf=FALLBACK_AS_OF)
+            if quote["estimate"]
+            else self.t("Rate source: {source}", source=quote["source"])
             if quote["source"]
             else self.t("Fixed fallback rate")
         )
-        if stamp and not quote["live"]:
+        if quote["age_days"] is not None:
+            source += " · " + self.t("Cached rate age: {days} day(s)", days=quote["age_days"])
+            if quote["stale"]:
+                source += " · " + self.t("Cached rate is stale (over 30 days) and is not used for conversion.")
+        if stamp and not quote["live"] and not quote["stale"]:
             source += " · " + self.t("Last update: {time}", time=stamp)
         return [
             self.title("Settings"),

@@ -27,12 +27,18 @@ def posting(table, row, month):
     )
 
 
-def monthly_target(remaining, deadline, month):
-    if not deadline:
-        return 0
+def months_until(deadline, month):
     y, m = map(int, month.split("-"))
     end_year, end_month = map(int, deadline.split("-"))
-    months = max(1, (end_year - y) * 12 + end_month - m + 1)
+    return (end_year - y) * 12 + end_month - m
+
+
+def monthly_target(remaining, deadline, month):
+    # Exact remaining-months math: two calendar months out spreads over
+    # 2 months (800 -> 400/month, not 267). Current/past target is due now.
+    if not deadline:
+        return 0
+    months = max(1, months_until(deadline, month))
     return (max(0, remaining) + months - 1) // months
 
 
