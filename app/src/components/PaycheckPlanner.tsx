@@ -1,3 +1,4 @@
+import { TargetPlan } from './TargetPlan';
 import type { Paycheck } from '../types';
 import { usePlanner } from '../state/store';
 import { allocated, inMonth, sumBy, totalAmount } from '../utils/calculations';
@@ -73,7 +74,7 @@ export function PaycheckPlanner() {
           }))}
         />
       </Panel>
-      <p className="sub section-help">{t('Paycheck plans are forecasts. Record actual income in Transactions.')}</p>
+      <p className="sub section-help">{t('New paychecks are posted as income. Allocations are planning figures.')}</p>
       {editor.editor(fields, {
         validate: (entry) => (allocated(entry) > entry.amount ? t('Allocations exceed take-home pay.') : undefined),
       })}

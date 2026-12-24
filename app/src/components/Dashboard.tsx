@@ -1,3 +1,4 @@
+import { TargetPlan } from './TargetPlan';
 import type { Page } from '../types';
 import { usePlanner } from '../state/store';
 import { categoryBudgets, categoryOf, monthly, sumBy, totalAmount, worth } from '../utils/calculations';
@@ -91,7 +92,7 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
         items={[
           { label: t('Income'), value: money(income) },
           { label: t('Expenses'), value: money(expenses) },
-          { label: t('Net'), value: money(net) },
+          { label: t(net < 0 ? 'Debt owed' : 'Net'), value: money(Math.abs(net)), detail: net < 0 ? t('Monthly cash-flow shortfall') : undefined },
           {
             label: t('Savings rate'),
             value: savingsRate === null ? '—' : percent(savingsRate, 2),
@@ -100,6 +101,7 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
           },
         ]}
       />
+      <TargetPlan />
       <div className="dashboard-grid">
         <div className="split">
           <Panel title={t('Monthly cash flow')}>
@@ -107,7 +109,7 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
               values={[
                 ['Income', income, colors[0]],
                 ['Expenses', expenses, colors[1]],
-                ['Net', net, net < 0 ? colors[4] : colors[2]],
+                [net < 0 ? 'Debt owed' : 'Net', Math.abs(net), net < 0 ? colors[4] : colors[2]],
               ]}
             />
           </Panel>

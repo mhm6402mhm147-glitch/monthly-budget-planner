@@ -72,7 +72,7 @@ export function Transactions({ openNew = false }: { openNew?: boolean }) {
         items={[
           { label: t('Income'), value: money(income) },
           { label: t('Expenses'), value: money(expenses) },
-          { label: t('Net'), value: money(net), accent: true },
+          { label: t(net < 0 ? 'Debt owed' : 'Net'), value: money(Math.abs(net)), accent: true },
         ]}
       />
       <Panel title={t('Transaction history')} action={editor.add(defaults)}>
@@ -138,7 +138,7 @@ export function Transactions({ openNew = false }: { openNew?: boolean }) {
                 {entry.type === 'Income' ? '+' : '−'}
                 {money(entry.amount)}
               </b>,
-              editor.actions(entry),
+              entry.linked ? t('Managed in its source section') : editor.actions(entry),
             ],
           }))}
         />

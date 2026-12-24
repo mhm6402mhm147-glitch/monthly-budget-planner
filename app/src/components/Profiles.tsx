@@ -1,3 +1,5 @@
+import { BrazilTaxEstimate } from './BrazilTaxEstimate';
+import { TaxEstimate } from './TaxEstimate';
 import { chooseNetwork, useNetworkPolicy } from '../state/permission';
 import { useState, type FormEvent } from 'react';
 import { planner, usePlanner } from '../state/store';
@@ -14,6 +16,10 @@ export const themeOptions = [
   ['Rose & Blush', '#69354d', '#f1bfca', '#fbf3f5'],
   ['Sunset', '#764031', '#ffd17b', '#fff6ed'],
   ['System', '#0f4c5c', '#e9c46a', '#f4f7f6'],
+  ['Midnight Indigo', '#26326b', '#a7baff', '#14182b'],
+  ['Lavender Mist', '#53538d', '#e1c9f7', '#f8f4fc'],
+  ['Electric Citrus', '#314924', '#dcf572', '#f7faee'],
+  ['Slate Minimal', '#344054', '#c8d0db', '#f7f8fa'],
 ];
 
 const fresh = (): NewProfile => ({ name: '', country: 'US', region: '', type: 'Personal', currency: 'USD' });
@@ -88,7 +94,7 @@ export function ProfileSettings() {
   const [message, setMessage] = useState('');
   const [section, setSection] = useState('dashboard');
   const sectionOptions = ['dashboard', 'transactions', 'settings', 'budgets', 'bills', 'paychecks', 'subscriptions',
-    'debts', 'goals', 'assets', 'food', 'tax', ...sections(profile).map(item => item.id)];
+    'debts', 'goals', 'assets', 'tax', ...sections(profile).map(item => item.id)];
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!draft.name.trim()) return;
@@ -153,7 +159,7 @@ export function ProfileSettings() {
   </>;
 }
 
-export function PresetSection({ sectionId }: { sectionId: string }) {
+export function PresetSection({ sectionId, rates, requiresSelection }: { sectionId: string; rates?: { label: string; rate: number }[]; requiresSelection?: boolean }) {
   const { profile, data } = usePlanner();
   const { t, money, moneyInput } = useUI();
   const list = sections(profile);
@@ -163,7 +169,7 @@ export function PresetSection({ sectionId }: { sectionId: string }) {
   if (!section) return <Heading title={t('Select a preset section')} />;
   const rows = profile.records[section.id] ?? [];
   const item = rows.find(row => row.id === editing);
-  const update = (next: typeof rows) => planner.updateProfile({ records: { ...profile.records, [section.id]: next } });
+  const update = (next: typeof rows) => planner.savePreset(section.id, next);
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -178,6 +184,7 @@ export function PresetSection({ sectionId }: { sectionId: string }) {
   }
   return <>
     <Heading title={t(section.label)} detail={t(section.group) + ' · ' + (countries[profile.country]?.name ?? profile.country) + (profile.region ? ' · ' + profile.region : '')} />
+    {!!rates?.length && <Panel title={t('Estimate consumption tax')}>{profile.country === 'BR' ? <BrazilTaxEstimate key={profile.id + '/' + profile.region} region={profile.region} /> : <TaxEstimate rates={rates} requiresSelection={requiresSelection} />}</Panel>}
     <Panel title={t('Records')}>
       <p>{t('Total')} <b>{money(rows.reduce((sum, row) => sum + row.amount, 0))}</b></p>
       {rows.map(row => <article className="preset-row" key={row.id}>

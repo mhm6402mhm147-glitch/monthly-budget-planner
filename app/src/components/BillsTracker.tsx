@@ -122,7 +122,7 @@ export function BillsTracker() {
         <Panel title={t('Bill alerts')}>
           <BillAlertList />
         </Panel>
-        <p className="sub">{t('Record payments in Transactions to include them in monthly spending.')}</p>
+        <p className="sub">{t('New bills are posted automatically. Marking a new bill paid in its posted month does not add a duplicate.')}</p>
       </div>
       {editor.editor(fields)}
     </>

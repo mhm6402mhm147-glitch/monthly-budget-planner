@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import type { TargetBalance } from '../types';
 import { planner, usePlanner } from '../state/store';
-import { challengeTarget, challengeWeeks, progress, sumBy, totalAmount, weekAmount } from '../utils/calculations';
+import { monthlyTarget, challengeWeeks, progress, sumBy, totalAmount, weekAmount } from '../utils/calculations';
 import { RecordEditor, useRecordEditor, type Field } from './RecordEditor';
 import { Cards, Heading, Panel, Progress, Table, useUI } from './ui';
 
 const fields: Field<TargetBalance>[] = [
   { key: 'name', label: 'Goal name' },
   { key: 'amount', label: 'Already saved ($)', kind: 'money' },
+  { key: 'deadline', label: 'Target month', kind: 'month', required: false },
   { key: 'target', label: 'Savings target ($)', kind: 'money', min: 0.01 },
 ];
 
@@ -19,7 +20,9 @@ export function SavingsGoals() {
   const saved = totalAmount(data.goals);
   const target = sumBy(data.goals, (item) => item.target);
   const fraction = progress(saved, target);
-  const challengeSaved = sumBy(data.weeks, weekAmount);
+  const weekly = (week: number) => weekAmount(week, data);
+  const challengeTarget = sumBy(challengeWeeks, weekly);
+  const challengeSaved = sumBy(data.weeks, weekly);
   return (
     <>
       <Heading title={t('Savings Goals')} detail={t('Set savings targets and track contributions')} />
@@ -43,13 +46,14 @@ export function SavingsGoals() {
             <Progress value={fraction} />
           </div>
           <Table
-            columns={['Goal', 'Saved', 'Target', 'Progress', 'Actions'].map((label) => t(label))}
+            columns={['Goal', 'Saved', 'Target', 'Save this month', 'Progress', 'Actions'].map((label) => t(label))}
             rows={data.goals.map((item) => ({
               id: item.id,
               cells: [
                 item.name,
                 money(item.amount),
                 money(item.target),
+                item.deadline ? money(monthlyTarget(item.target - item.amount, item.deadline, data.month)) : '—',
                 <>
                   {percent(progress(item.amount, item.target))}
                   <Progress value={progress(item.amount, item.target)} />
@@ -70,8 +74,8 @@ export function SavingsGoals() {
         <Panel title={t('52-Week Savings Challenge')}>
           <p className="sub section-note">
             {t('Save {first} in week 1, {second} in week 2, and increase by {first} each week', {
-              first: money(weekAmount(1)),
-              second: money(weekAmount(2)),
+              first: money(weekly(1)),
+              second: money(weekly(2)),
             })}
           </p>
           <Cards
@@ -94,7 +98,7 @@ export function SavingsGoals() {
                 <span>
                   {t('Week {week}', { week: number(week) })}
                   <br />
-                  <strong>{money(weekAmount(week))}</strong>
+                  <strong>{money(weekly(week))}</strong>
                 </span>
               </label>
             ))}
@@ -110,7 +114,7 @@ export function SavingsGoals() {
           onClose={() => setContribution(null)}
           onSave={({ amount }) => {
             const live = data.goals.find((entry) => entry.id === contribution.id);
-            if (live) planner.save('goals', { ...live, amount: live.amount + amount });
+            if (live) planner.adjustTarget('goals', live.id, amount);
             setContribution(null);
           }}
         />

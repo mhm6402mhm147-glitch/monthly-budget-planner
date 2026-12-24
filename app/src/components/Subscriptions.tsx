@@ -38,7 +38,7 @@ export function Subscriptions() {
         />
       </Panel>
       <p className="sub section-help">
-        {t('Record subscription charges in Transactions to include them in monthly spending.')}
+        {t('New subscriptions are posted automatically in the selected month.')}
       </p>
       {editor.editor(fields)}
     </>

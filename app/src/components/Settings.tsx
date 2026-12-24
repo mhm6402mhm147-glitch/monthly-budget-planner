@@ -1,7 +1,7 @@
 import type { Page } from '../types';
 import { ProfileSettings } from './Profiles';
 import { useState } from 'react';
-import { refreshRates, useExchangeRate } from '../state/exchangeRates';
+import { conversionQuote, refreshRates, useExchangeRate } from '../state/exchangeRates';
 import { CurrencyPicker, LanguagePicker } from './SearchPicker';
 import { planner, usePlanner } from '../state/store';
 import { Heading, Modal, Panel, useUI } from './ui';
@@ -34,12 +34,17 @@ export function Settings({ onReset, onCorrect }: { onReset: () => void; onCorrec
         </Panel>
         <Panel title={t('Currency')}>
           <CurrencyPicker value={currency} onChange={value => {
-            if (value !== currency && confirm(
-              'Change the currency label for this profile? Existing numbers will stay exactly the same. Create a new profile if these are different funds.'
-            )) planner.setCurrency(value);
+            if (value === currency) return;
+            const quote = conversionQuote(currency, value);
+            if (!quote) { alert(t('No downloaded exchange rate is available for this currency pair. Refresh rates before converting.')); return; }
+            const details = '1 ' + currency + ' = ' + String(quote.rate) + ' ' + value;
+            if (!confirm(t('Convert every amount in this profile?') + '\n' + details + '\n' +
+                t('Oldest quote') + ': ' + new Date(quote.timestamp).toLocaleString(language))) return;
+            try { planner.convertCurrency(value, currency, quote.rate); }
+            catch (error) { alert(error instanceof Error ? error.message : String(error)); }
           }} />
           <p className="sub section-help">
-            {t('Amounts are saved exactly as entered in this profile’s currency. Exchange rates are reference only.')}
+            {t('New entries use the profile currency. Changing it here converts stored amounts after confirmation.')}
           </p>
           <p className="sub">
             <a href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">

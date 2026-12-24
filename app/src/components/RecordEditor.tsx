@@ -8,7 +8,7 @@ const ADD_CATEGORY = 'add-category';
 export interface Field<T> {
   key: Extract<keyof T, string>;
   label: string;
-  kind?: 'text' | 'date' | 'money' | 'number' | 'select';
+  kind?: 'text' | 'date' | 'month' | 'money' | 'number' | 'select';
   choices?: readonly string[];
   addChoice?: (name: string) => string;
   required?: boolean;
