@@ -2,6 +2,7 @@ import type { Page } from '../types';
 import { ProfileSettings } from './Profiles';
 import { useState } from 'react';
 import { conversionQuote, refreshRates, useExchangeRate } from '../state/exchangeRates';
+import { fallbackRatesAsOf } from '../utils/currency';
 import { CurrencyPicker, LanguagePicker } from './SearchPicker';
 import { planner, usePlanner } from '../state/store';
 import { Heading, Modal, Panel, useUI } from './ui';
@@ -36,10 +37,13 @@ export function Settings({ onReset, onCorrect }: { onReset: () => void; onCorrec
           <CurrencyPicker value={currency} onChange={value => {
             if (value === currency) return;
             const quote = conversionQuote(currency, value);
-            if (!quote) { alert(t('No downloaded exchange rate is available for this currency pair. Refresh rates before converting.')); return; }
-            const details = '1 ' + currency + ' = ' + String(quote.rate) + ' ' + value;
-            if (!confirm(t('Convert every amount in this profile?') + '\n' + details + '\n' +
-                t('Oldest quote') + ': ' + new Date(quote.timestamp).toLocaleString(language))) return;
+            const details = '1 ' + currency + ' = ' + String(Number(quote.rate.toPrecision(8))) + ' ' + value;
+            const source = quote.estimate
+              ? t('Bundled offline estimate (approximate, {asOf})', { asOf: fallbackRatesAsOf }) + '\n' +
+                t('Offline estimate — refresh when online before relying on this rate.') +
+                (quote.staleQuoteIgnored ? '\n' + t('Cached rate is stale (over 30 days) and is not used for conversion.') : '')
+              : t('Oldest quote') + ': ' + new Date(quote.timestamp!).toLocaleString(language);
+            if (!confirm(t('Convert every amount in this profile?') + '\n' + details + '\n' + source)) return;
             try { planner.convertCurrency(value, currency, quote.rate); }
             catch (error) { alert(error instanceof Error ? error.message : String(error)); }
           }} />
@@ -62,8 +66,16 @@ export function Settings({ onReset, onCorrect }: { onReset: () => void; onCorrec
               </span>
               <p className="sub">{rate.rate === undefined ? t('No reference quote for this currency.') : <>1 USD = {Number(rate.rate.toPrecision(8))} {currency} · {t('Reference only')}</>}</p>
               <p className="sub">
-                {rate.quote ? t('Rate source: {source}', { source: rate.quote.source }) : t('Fixed fallback rate')}
-                {!rate.isLive && rate.quote
+                {rate.isEstimate
+                  ? t('Bundled offline estimate (approximate, {asOf})', { asOf: fallbackRatesAsOf })
+                  : rate.quote
+                    ? t('Rate source: {source}', { source: rate.quote.source })
+                    : t('Fixed fallback rate')}
+                {rate.quote && rate.ageDays !== undefined
+                  ? ' · ' + t('Cached rate age: {days} day(s)', { days: rate.ageDays }) +
+                    (rate.isStale ? ' · ' + t('Cached rate is stale (over 30 days) and is not used for conversion.') : '')
+                  : ''}
+                {!rate.isLive && rate.quote && !rate.isStale
                   ? ' · ' + t('Last update: {time}', { time: time(rate.quote.updatedAt) })
                   : ''}
               </p>

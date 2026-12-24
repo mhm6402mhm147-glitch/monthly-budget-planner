@@ -33,6 +33,7 @@ export function DebtPayoff() {
       />
       {!!cashShortfall && <Panel title={t('Monthly cash-flow shortfall')}>
         <p>{t('Debt owed')}: <strong>{money(cashShortfall)}</strong></p>
+        <p className="sub">{t("This shortfall is this month's cash-flow gap, not your total debt balance.")}</p>
       </Panel>}
       <Panel title={t('Debt accounts')} action={editor.add({ id: '', name: '', amount: 0, target: 0 })}>
         <div className="progress-summary">
