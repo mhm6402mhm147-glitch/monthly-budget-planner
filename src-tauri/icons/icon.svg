@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#0F4C5C"/>
-  <circle cx="256" cy="216" r="128" fill="none" stroke="#E9C46A" stroke-width="52"/>
-  <circle cx="256" cy="216" r="128" fill="none" stroke="#FFFFFF" stroke-width="52" stroke-dasharray="201 604" stroke-dashoffset="100" stroke-linecap="butt"/>
-  <circle cx="256" cy="216" r="70" fill="#0F4C5C"/>
-  <text x="256" y="244" font-family="DejaVu Sans, sans-serif" font-size="84" font-weight="bold" fill="#FFFFFF" text-anchor="middle">$</text>
-  <text x="256" y="448" font-family="DejaVu Sans, sans-serif" font-size="52" font-weight="bold" letter-spacing="8" fill="#E9C46A" text-anchor="middle">BUDGET</text>
-</svg>
