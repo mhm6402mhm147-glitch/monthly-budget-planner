@@ -47,8 +47,7 @@ export function worth(state: PlannerState) {
 
 export const allocated = (entry: Paycheck) => entry.essentials + entry.savings + entry.other;
 export const challengeWeeks = Array.from({ length: 52 }, (_, index) => index + 1);
-export const weekAmount = (week: number) => week * 100;
-export const challengeTarget = sumBy(challengeWeeks, weekAmount);
+export const weekAmount = (week: number, data: PlannerState) => data.challengeAmounts?.[week - 1] ?? week * 100;
 export const billKey = (id: string, month: string) => month + '/' + id;
 export const billPaid = (state: PlannerState, id: string, month = state.month) => !!state.paidBills[billKey(id, month)];
 
@@ -76,4 +75,17 @@ export function billAlerts(state: PlannerState, today = localDate()) {
       }),
     )
     .sort((a, b) => a.days - b.days);
+}
+
+export function monthlyTarget(remaining: number, deadline: string | undefined, month: string) {
+  if (!deadline) return 0;
+  const [y, m] = month.split('-').map(Number);
+  const [endYear, endMonth] = deadline.split('-').map(Number);
+  return Math.ceil(Math.max(0, remaining) / Math.max(1, (endYear - y) * 12 + endMonth - m + 1));
+}
+
+export function plannedTargets(state: PlannerState) {
+  const savings = sumBy(state.goals, goal => monthlyTarget(goal.target - goal.amount, goal.deadline, state.month));
+  const debt = sumBy(state.debts, loan => monthlyTarget(loan.amount, loan.deadline, state.month));
+  return { savings, debt, available: monthly(state).net - savings - debt };
 }
