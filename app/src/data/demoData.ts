@@ -54,7 +54,7 @@ export function demoData(month = localDate().slice(0, 7)): PlannerState {
       ['Software suite', 5999, 12],
       ['Mobile plan', 7999, 16],
       ['Cloud storage', 999, 20],
-      ['Meal membership', 7031, 25],
+      ['Workspace membership', 7031, 25],
     ]),
     debts: targets([
       ['Auto loan', 950000, 1400000],
@@ -70,16 +70,6 @@ export function demoData(month = localDate().slice(0, 7)): PlannerState {
       { name: 'Investments', amount: 997000, type: 'Asset' as const },
       { name: 'Cash and savings', amount: 390000, type: 'Asset' as const },
       { name: 'Other liabilities', amount: 0, type: 'Liability' as const },
-    ]),
-    meals: withIds([
-      { name: 'Lemon chicken and rice', date: date(5), slot: 'Dinner' as const },
-      { name: 'Black bean tacos', date: date(6), slot: 'Dinner' as const },
-      { name: 'Roasted vegetable wraps', date: date(7), slot: 'Lunch' as const },
-    ]),
-    groceries: withIds([
-      { name: 'Chicken breast', qty: 1, amount: 900, month, bought: false },
-      { name: 'Brown rice', qty: 1, amount: 350, month, bought: false },
-      { name: 'Bell peppers', qty: 3, amount: 150, month, bought: false },
     ]),
   };
 }
