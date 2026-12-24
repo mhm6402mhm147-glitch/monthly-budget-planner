@@ -243,7 +243,7 @@ try {
   await goal.getByLabel('Target month').fill(end);
   await goal.getByRole('button', { name: 'Save', exact: true }).click();
   const target = page.getByRole('row', { name: /Two month reserve/ });
-  assert.match(await target.getByRole('cell').nth(3).innerText(), /400/);
+  assert.match(await target.getByRole('cell').nth(3).innerText(), /800/); // exact remaining months: next-month target due in full
   await button('Dashboard').click();
   await page.getByText('Monthly target plan', { exact: true }).waitFor();
 
