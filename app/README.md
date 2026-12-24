@@ -10,7 +10,7 @@ Use Settings to add and switch between Personal, Business, Freelancer, Student, 
 
 ## Data and currency
 
-Each profile stores amounts as integer hundredths of that profile's own currency. There is no exchange-rate calculation in the money entry, persistence, or display paths. The currency dropdown in Settings relabels existing numbers only after confirmation. Use a new profile for a different set of funds. Legacy version-1 values were already stored as USD, so migration preserves the stored numbers in an explicitly labeled USD profile. Historical entry amounts that the old app converted and did not retain cannot be reconstructed from the old React store. Back up first. Use **Settings → Review legacy amounts** to open the affected ledger, then edit the row using the original statement. For originally mixed currencies, record corrected entries in separate profiles with the corresponding currency. Changing a profile currency relabels all existing numbers, so use it only when the whole profile should have that currency.
+Each profile stores amounts as integer hundredths of that profile's own currency. New entries are recorded exactly as entered. Changing the profile currency in Settings converts stored amounts after showing the downloaded rate and asking for confirmation. Use a new profile for a different set of funds. Legacy version-1 values were already stored as USD, so migration preserves the stored numbers in an explicitly labeled USD profile. Historical entry amounts that the old app converted and did not retain cannot be reconstructed from the old React store. Back up first. Use **Settings → Review legacy amounts** to open the affected ledger, then edit the row using the original statement. For originally mixed currencies, record corrected entries in separate profiles with the corresponding currency. Currency conversion applies to the entire selected profile.
 
 The standalone demo is USD and starts at income $3,550, expenses $2,131, and net $1,419. Opening a fresh demo creates another independent profile.
 
@@ -90,3 +90,18 @@ PLANNER_WEBKIT=1 PLANNER_IPHONE_VIEWPORT=1 npm --prefix tests test
 
 The browser suite exercises the shared UI. Use the Xcode simulator or a physical
 iPhone to verify native file-picker and share-sheet behavior.
+
+
+## Linked transactions and targets
+
+Adding a bill, subscription, paycheck, debt, savings goal, asset or liability, or preset record creates a transaction for the amount entered. Paychecks and asset entries increase income. Bills, subscriptions, liabilities, debt balances and savings balances are budgeted outflows. Changes to the source record update its linked posting, and deleting a source removes that posting. Explicit debt payments, savings contributions, and recorded payments in later billing months are separate activity. Existing and demo rows are kept as recorded to avoid counting their past transactions twice. The dashboard measures budgeted cash flow. A monthly shortfall shows as Debt owed separately from tracked debt accounts.
+
+Set a target month in Savings Goals or Debt Payoff to divide the outstanding amount by the months remaining, including the month currently shown. The Dashboard and Paycheck Planner show the remaining monthly amounts alongside the net after targets.
+
+Currency conversion uses the latest saved reference for each currency and shows the exact pair and oldest quote time before applying it. Cached quotes work offline. Without a downloaded quote for the pair, conversion stays unavailable. Amounts are rounded to the nearest hundredth, except positive-required target and paycheck values can round to a minimum of one hundredth. JSON preserves transaction links. CSV is a flat transaction export.
+
+Tax references and estimators use the active profile’s country and region. Select the applicable published rate for your taxable amount. Estimates keep the rules shown by the selected reference and do not infer exemptions or local rates beyond that source. The Urdu font is bundled with its original notice.
+
+Published consumption-tax snapshots cover all 41 profile countries and include a verification date and source. Online lookups use a parsed publication or the configured provider when available. A US profile without a saved state lets you select a supply state or district in the estimator. The Brazil estimate uses the official references checked December 2, 2026. It shows the tax included in the invoice price. A $100 domestic purchase in the São Paulo example includes $25.58 in tax at 18% ICMS and non-cumulative PIS/COFINS, with no separately charged IPI. São Paulo is preset when selected or shown as a labelled example when the profile has no state. For other states and municipalities, enter the ICMS or ISS rate for the supply and the IPI from the official product table when separately charged. The dated source list in the app also documents the CBS/IBS transition, which is excluded from the estimate.
+
+Opening an older profile or importing its JSON removes retired planner records and transactions explicitly linked to them. Ordinary grocery transactions and budgets are retained. Older CSV exports have no link metadata, so CSV rows are treated as ordinary transactions.
